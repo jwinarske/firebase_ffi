@@ -490,13 +490,14 @@ jobs:
         with:
           sdk: stable
       # The Firestore and Database emulators are Java, and firebase-tools
-      # refuses a JDK older than 21. Pinned rather than taken from the runner:
-      # the runner's default is older than that today, and a local JDK 25 is
-      # what hid it -- this passed on a developer machine and failed here.
+      # refuses a JDK older than 25 (21 before 16.0.0). Pinned rather than
+      # taken from the runner: the runner's default is older than that today,
+      # and a local JDK 25 is what hid it -- this passed on a developer machine
+      # and failed here.
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -618,11 +619,11 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with: { sdk: stable }
       # Same pinning as the Linux job: firebase-tools refuses a JDK older than
-      # 21, and says so only after downloading the emulators.
+      # 25, and says so only after downloading the emulators.
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -668,7 +669,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
