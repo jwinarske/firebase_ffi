@@ -146,7 +146,8 @@ firebase/firebase-ios-sdk#17105.
 `<NAME>_SOURCE_DIR` exists, and leveldb is not in its list, so a build with
 every source already on disk still clones leveldb and needs network.
 Without `LEVELDB_SOURCE_DIR` nothing changes.  meta-flutter's
-firebase-cpp-sdk recipe builds offline and needs it.  Not reported yet.
+firebase-cpp-sdk recipe builds offline and needs it.  Sent upstream as
+firebase/firebase-cpp-sdk#2023.
 
 The rest sit in `linux/`. `linux/0001` drops the GCC-only
 `-Wno-maybe-uninitialized` the top-level CMakeLists.txt sets for any non-MSVC,
@@ -157,7 +158,7 @@ in the Linux architecture check, which otherwise stops any non-x86 build at
 `#error Unknown Linux architecture`; upstream has that as
 firebase/firebase-cpp-sdk#1926.
 `linux/0019` does the same for riscv64 and riscv32, told apart by
-`__riscv_xlen`.  Not reported yet.
+`__riscv_xlen`.  Sent upstream as firebase/firebase-cpp-sdk#2022.
 
 Two patches are for the SDK's pinned dependencies rather than the SDK, and
 sit beside this directory.  Nothing here applies them: the SDK fetches the
@@ -170,6 +171,7 @@ patches them.  meta-flutter's recipe does.
 - `../zlib/0001` backports zlib's `_TIME_BITS` fix from v1.3 to the pinned
   v1.2.11.  A 32-bit build with 64-bit `time_t` (`_TIME_BITS=64`, as
   oe-core sets for 32-bit arm) fails in `gzguts.h` without it.
+  firebase/firebase-cpp-sdk#2024 proposes moving the pin to 1.3.1.
 
 Patches are applied **sorted by filename across both directories**, not
 directory by directory. The numbering is a dependency order — each patch's

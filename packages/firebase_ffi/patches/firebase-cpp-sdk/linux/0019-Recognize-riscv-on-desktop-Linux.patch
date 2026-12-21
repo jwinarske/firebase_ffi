@@ -9,8 +9,7 @@ as linux/0005, which adds arm.
 
 __riscv_xlen separates the two: the toolchain defines __riscv for both.
 
-Upstream: not reported yet.  Same failure as
-https://github.com/firebase/firebase-cpp-sdk/issues/1926
+Upstream: https://github.com/firebase/firebase-cpp-sdk/pull/2022
 
 ---
  app/src/app_common.cc | 4 ++++

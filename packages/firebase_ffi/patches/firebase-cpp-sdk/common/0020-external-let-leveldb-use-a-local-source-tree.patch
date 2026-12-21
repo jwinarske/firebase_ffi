@@ -13,7 +13,7 @@ So a build with every dependency already on disk still needs network, and
 fetches a leveldb nothing afterwards compiles.  Without LEVELDB_SOURCE_DIR
 nothing changes: DOWNLOAD_LEVELDB is on and the rule clones as before.
 
-Upstream: not reported yet.
+Upstream: https://github.com/firebase/firebase-cpp-sdk/pull/2023
 
 ---
  cmake/external/leveldb.cmake | 2 +-
