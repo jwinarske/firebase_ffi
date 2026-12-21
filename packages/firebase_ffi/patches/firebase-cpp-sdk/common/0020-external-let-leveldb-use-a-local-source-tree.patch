@@ -1,0 +1,58 @@
+From 30e2f3a0e32923990502c2fda91d4682b7f26048 Mon Sep 17 00:00:00 2001
+From: Joel Winarske <joel.winarske@linux.com>
+Date: Sun, 20 Dec 2026 21:09:48 -0800
+Subject: [PATCH] external: let leveldb use a local source tree
+
+check_use_local_directory() turns DOWNLOAD_<NAME> off when <NAME>_SOURCE_DIR
+exists, and the rule then returns before declaring its ExternalProject.
+leveldb is not in that list, so it clones from git even though
+add_external_library() honors LEVELDB_SOURCE_DIR and the main build compiles
+the local tree.
+
+So a build with every dependency already on disk still needs network, and
+fetches a leveldb nothing afterwards compiles.  Without LEVELDB_SOURCE_DIR
+nothing changes: DOWNLOAD_LEVELDB is on and the rule clones as before.
+
+Upstream: https://github.com/firebase/firebase-cpp-sdk/pull/2023
+
+---
+ cmake/external/leveldb.cmake | 2 +-
+ cmake/external_rules.cmake   | 2 ++
+ 2 files changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/cmake/external/leveldb.cmake b/cmake/external/leveldb.cmake
+index 5049efd..f403a79 100644
+--- a/cmake/external/leveldb.cmake
++++ b/cmake/external/leveldb.cmake
+@@ -14,7 +14,7 @@
+ 
+ include(ExternalProject)
+ 
+-if(TARGET leveldb)
++if(TARGET leveldb OR NOT DOWNLOAD_LEVELDB)
+   return()
+ endif()
+ 
+diff --git a/cmake/external_rules.cmake b/cmake/external_rules.cmake
+index d46d7de..162a1bd 100644
+--- a/cmake/external_rules.cmake
++++ b/cmake/external_rules.cmake
+@@ -72,6 +72,7 @@ function(download_external_sources)
+   check_use_local_directory(BORINGSSL)
+   check_use_local_directory(CURL)
+   check_use_local_directory(FLATBUFFERS)
++  check_use_local_directory(LEVELDB)
+   check_use_local_directory(ZLIB)
+   check_use_local_directory(FIREBASE_IOS_SDK)
+ 
+@@ -104,6 +105,7 @@ function(download_external_sources)
+       -DDOWNLOAD_CURL=${DOWNLOAD_CURL}
+       -DDOWNLOAD_FLATBUFFERS=${DOWNLOAD_FLATBUFFERS}
+       -DDOWNLOAD_GOOGLETEST=${FIREBASE_DOWNLOAD_GTEST}
++      -DDOWNLOAD_LEVELDB=${DOWNLOAD_LEVELDB}
+       -DDOWNLOAD_ZLIB=${DOWNLOAD_ZLIB}
+       -DDOWNLOAD_FIREBASE_IOS_SDK=${DOWNLOAD_FIREBASE_IOS_SDK}
+       -DEXTERNAL_PROJECT_HTTP_HEADER=${EXTERNAL_PROJECT_HTTP_HEADER}
+-- 
+2.56.1
+
