@@ -110,6 +110,8 @@ cross:
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0016-Release-the-Firestore-core-before-its-cleanup-notifi.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0017-Answer-a-token-request-with-no-user-instead-of-asser.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0018-Instantiate-Firestore-s-AppendBytes-for-a-Clang-buil.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0019-Recognize-riscv-on-desktop-Linux.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0020-external-let-leveldb-use-a-local-source-tree.patch
       defines:
         FIREBASE_CPP_INSTALL: 'ON'
         FIREBASE_USE_BORINGSSL: 'ON'
@@ -162,6 +164,8 @@ cross:
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0016-Release-the-Firestore-core-before-its-cleanup-notifi.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0017-Answer-a-token-request-with-no-user-instead-of-asser.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0018-Instantiate-Firestore-s-AppendBytes-for-a-Clang-buil.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0019-Recognize-riscv-on-desktop-Linux.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0020-external-let-leveldb-use-a-local-source-tree.patch
       defines:
         FIREBASE_CPP_INSTALL: 'ON'
         FIREBASE_USE_BORINGSSL: 'ON'

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- SDK patches for builds without network and for riscv: 0019 names riscv
+  in the Linux architecture check, 0020 lets leveldb build from a local
+  source tree.  `patches/boringssl/` and `patches/zlib/` carry a patch each
+  for the SDK's pinned dependencies (Go module mode, 32-bit `_TIME_BITS`).
+  An SDK built for 0.2.1 on arm64 or x86_64 doesn't need rebuilding.
+
 ## 0.2.1
 
 ### Fixed
