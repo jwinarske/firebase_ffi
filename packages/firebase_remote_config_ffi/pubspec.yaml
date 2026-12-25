@@ -12,7 +12,7 @@ environment:
   flutter: '>=3.35.0'
 
 dependencies:
-  firebase_core: ^4.0.0
+  firebase_core: '>=4.0.0 <6.0.0'
   firebase_ffi: ^0.2.0
   firebase_remote_config_platform_interface: ^3.0.7
   flutter:
@@ -21,7 +21,7 @@ dependencies:
 dev_dependencies:
   firebase_core_ffi:
     path: ../firebase_core_ffi
-  firebase_remote_config: ^6.0.0
+  firebase_remote_config: '>=6.0.0 <8.0.0'
   flutter_test:
     sdk: flutter
 

@@ -12,19 +12,19 @@ environment:
   flutter: '>=3.35.0'
 
 dependencies:
-  firebase_core: ^4.0.0
+  firebase_core: '>=4.0.0 <6.0.0'
   firebase_ffi: ^0.2.0
   firebase_storage_platform_interface: ^6.0.7
   flutter:
     sdk: flutter
 
 dev_dependencies:
-  firebase_auth: ^6.0.0
+  firebase_auth: '>=6.0.0 <8.0.0'
   firebase_auth_ffi:
     path: ../firebase_auth_ffi
   firebase_core_ffi:
     path: ../firebase_core_ffi
-  firebase_storage: ^13.0.0
+  firebase_storage: '>=13.0.0 <15.0.0'
   flutter_test:
     sdk: flutter
 

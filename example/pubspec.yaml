@@ -20,14 +20,14 @@ dependencies:
 
   # The ordinary plugins. Nothing in lib/ is written differently because of
   # what is underneath them.
-  cloud_firestore: ^6.0.0
-  cloud_functions: ^6.0.0
-  firebase_app_check: ^0.4.0
-  firebase_auth: ^6.0.0
-  firebase_core: ^4.0.0
-  firebase_database: ^12.0.0
-  firebase_remote_config: ^6.0.0
-  firebase_storage: ^13.0.0
+  cloud_firestore: '>=6.0.0 <8.0.0'
+  cloud_functions: '>=6.0.0 <8.0.0'
+  firebase_app_check: ^0.5.0
+  firebase_auth: '>=6.0.0 <8.0.0'
+  firebase_core: '>=4.0.0 <6.0.0'
+  firebase_database: '>=12.0.0 <14.0.0'
+  firebase_remote_config: '>=6.0.0 <8.0.0'
+  firebase_storage: '>=13.0.0 <15.0.0'
 
   # The Linux implementations. These, and the file dialog below, are the only
   # lines that would not appear in the same app on Android or iOS.
