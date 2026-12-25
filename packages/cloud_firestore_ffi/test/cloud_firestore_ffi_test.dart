@@ -75,4 +75,38 @@ void main() {
       isFalse,
     );
   });
+
+  test('whereFilter() chains into one AND, in the binding\'s shape', () {
+    final q = CloudFirestoreFfi()
+        .collection('probe')
+        .whereFilter(_Json({'fieldPath': 'tag', 'op': '==', 'value': 'high'}))
+        .whereFilter(
+          _Json({
+            'op': 'OR',
+            'queries': [
+              {'fieldPath': 'n', 'op': '==', 'value': 0},
+              {'fieldPath': FieldPathType.documentId, 'op': '==', 'value': 'x'},
+            ],
+          }),
+        );
+    expect((q as FfiQuery).filterSpec!.toSpec(), {
+      'and': [
+        ['tag', '==', 'high'],
+        {
+          'or': [
+            ['n', '==', 0],
+            ['__name__', '==', 'x'],
+          ],
+        },
+      ],
+    });
+  });
+}
+
+class _Json extends FilterPlatformInterface {
+  _Json(this.json);
+  final Map<String, Object?> json;
+
+  @override
+  Map<String, Object?> toJson() => json;
 }

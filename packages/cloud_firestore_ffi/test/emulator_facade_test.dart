@@ -488,6 +488,70 @@ void main() {
     expect((await mine.get()).data(), {'n': 3});
     await mine.delete();
   });
+
+  test('Filter.or and Filter.and run through cloud_firestore', () async {
+    final coll = FirebaseFirestore.instance.collection(
+      'facade_filter_${DateTime.now().microsecondsSinceEpoch}',
+    );
+    for (var i = 0; i < 4; i++) {
+      await coll.doc('d$i').set({'n': i, 'tag': i < 2 ? 'low' : 'high'});
+    }
+
+    final or = await coll
+        .where(Filter.or(Filter('n', isEqualTo: 0), Filter('n', isEqualTo: 3)))
+        .get();
+    expect({for (final d in or.docs) d.id}, {'d0', 'd3'});
+
+    final nested = await coll
+        .where(
+          Filter.or(
+            Filter.and(
+              Filter('tag', isEqualTo: 'low'),
+              Filter('n', isEqualTo: 1),
+            ),
+            Filter('n', isEqualTo: 3),
+          ),
+        )
+        .get();
+    expect({for (final d in nested.docs) d.id}, {'d1', 'd3'});
+
+    // Chained filters combine with AND, as on the other platforms.
+    final chained = await coll
+        .where(Filter('tag', isEqualTo: 'high'))
+        .where(Filter.or(Filter('n', isEqualTo: 0), Filter('n', isEqualTo: 2)))
+        .get();
+    expect({for (final d in chained.docs) d.id}, {'d2'});
+
+    final counted = await coll
+        .where(Filter.or(Filter('n', isLessThan: 1), Filter('n', isEqualTo: 3)))
+        .count()
+        .get();
+    expect(counted.count, 2);
+  });
+
+  test('snapshotsInSync() fires through cloud_firestore', () async {
+    final ref = FirebaseFirestore.instance.doc(
+      'facade_sync_${DateTime.now().microsecondsSinceEpoch}/a',
+    );
+    await ref.set({'v': 1});
+    final sub = ref.snapshots().listen((_) {});
+    addTearDown(sub.cancel);
+    await FirebaseFirestore.instance.snapshotsInSync().first.timeout(
+      const Duration(seconds: 10),
+    );
+  });
+
+  test('the network calls run through cloud_firestore', () async {
+    final fs = FirebaseFirestore.instance;
+    final ref = fs.doc('facade_net_${DateTime.now().microsecondsSinceEpoch}/a');
+    await fs.disableNetwork();
+    final write = ref.set({'v': 'offline'});
+    await fs.enableNetwork();
+    await fs.waitForPendingWrites().timeout(const Duration(seconds: 10));
+    await write.timeout(const Duration(seconds: 10));
+    expect((await ref.get()).data(), {'v': 'offline'});
+    await FirebaseFirestore.setLoggingEnabled(false);
+  });
 }
 
 /// Polls until [ready], rather than sleeping a guessed interval.
