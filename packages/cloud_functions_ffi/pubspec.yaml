@@ -13,14 +13,14 @@ environment:
 
 dependencies:
   cloud_functions_platform_interface: ^6.0.7
-  firebase_core: ^4.0.0
+  firebase_core: '>=4.0.0 <6.0.0'
   firebase_ffi: ^0.2.0
   flutter:
     sdk: flutter
 
 dev_dependencies:
-  cloud_functions: ^6.0.0
-  firebase_auth: ^6.0.0
+  cloud_functions: '>=6.0.0 <8.0.0'
+  firebase_auth: '>=6.0.0 <8.0.0'
   firebase_auth_ffi:
     path: ../firebase_auth_ffi
   firebase_core_ffi:

@@ -9,8 +9,8 @@ environment:
   flutter: '>=3.35.0'
 
 dependencies:
-  cloud_firestore: ^6.0.0
-  firebase_core: ^4.0.0
+  cloud_firestore: '>=6.0.0 <8.0.0'
+  firebase_core: '>=4.0.0 <6.0.0'
   flutter:
     sdk: flutter
   cloud_firestore_ffi:
@@ -22,7 +22,7 @@ dependencies:
 dev_dependencies:
   # The tour signs in before it writes, because the rules want a caller — as
   # production's do.
-  firebase_auth: ^6.0.0
+  firebase_auth: '>=6.0.0 <8.0.0'
   firebase_auth_ffi:
     path: ../../firebase_auth_ffi
   # The tour reads google-services.json so a real project can be reached

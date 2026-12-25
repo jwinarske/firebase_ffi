@@ -12,17 +12,17 @@ environment:
   flutter: '>=3.35.0'
 
 dependencies:
-  firebase_app_check_platform_interface: ^0.4.2
-  firebase_core: ^4.0.0
+  firebase_app_check_platform_interface: ^0.5.0
+  firebase_core: '>=4.0.0 <6.0.0'
   firebase_ffi: ^0.2.0
   flutter:
     sdk: flutter
 
 dev_dependencies:
-  cloud_functions: ^6.0.0
+  cloud_functions: '>=6.0.0 <8.0.0'
   cloud_functions_ffi:
     path: ../cloud_functions_ffi
-  firebase_app_check: ^0.4.0
+  firebase_app_check: ^0.5.0
   firebase_core_ffi:
     path: ../firebase_core_ffi
   flutter_test:
