@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+### Changed
+
+- Takes `firebase_core` 5, `firebase_database` 13 and `firebase_auth` 7
+  as well as 4, 12 and 6.
+
 ## 0.2.0
 
 ### Breaking

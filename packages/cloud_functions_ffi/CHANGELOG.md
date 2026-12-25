@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+### Changed
+
+- Takes `firebase_core` 5, `cloud_functions` 7 and `firebase_auth` 7
+  as well as 4, 6 and 6.
+
 ## 0.2.0
 
 ### Breaking

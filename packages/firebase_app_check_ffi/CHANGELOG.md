@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+### Breaking
+
+- Needs `firebase_app_check` 0.5 and its platform interface 0.5, whose
+  `activate()` takes `providerWeb` in place of `webProvider` and drops
+  `androidProvider` and `appleProvider`.  An app on 0.4 stays on 0.2.0.
+
+### Changed
+
+- Takes `firebase_core` 5 and `cloud_functions` 7 as well as 4 and 6.
+
 ## 0.2.0
 
 ### Breaking
