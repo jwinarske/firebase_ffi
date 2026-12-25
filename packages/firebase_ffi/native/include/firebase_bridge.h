@@ -703,8 +703,13 @@ FDB_EXPORT int64_t fdb_fs_get(const char* app, const char* doc_path,
  * read of the collection:
  *
  *   {"where":   [[field, op, value], ...],
+ *    "filter":  node,
  *    "orderBy": [[field, "asc"|"desc"], ...],
  *    "limit": n, "limitToLast": n}
+ *
+ * "filter" is a composite filter. A node is a [field, op, value] triple, as in
+ * "where", or a map with one key, "and" or "or", over a non-empty array of
+ * nodes.
  *
  * Results arrive on `port` as a snapshot buffer whose payload is a CBOR array
  * of {"id", "path", "data"}. Returns -1 if Firestore is not initialized, -2 for
@@ -782,8 +787,44 @@ FDB_EXPORT int64_t fdb_fs_delete(const char* app, const char* doc_path,
 FDB_EXPORT int64_t fdb_fs_listen(const char* app, const char* doc_path,
                                  int64_t port);
 
-/* Stops a listener started by fdb_fs_listen. */
+/* Stops a listener started by fdb_fs_listen, fdb_fs_query_listen or
+ * fdb_fs_sync_listen. */
 FDB_EXPORT int64_t fdb_fs_unlisten(int64_t listener_id);
+
+/* Posts an empty snapshot buffer with an increasing seq each time every
+ * listener on the app is in sync with the same change. Returns a listener id
+ * for fdb_fs_unlisten. */
+FDB_EXPORT int64_t fdb_fs_sync_listen(const char* app, int64_t port);
+
+/* Network and lifecycle. Each answers on `port` with [ok, code, message]. */
+FDB_EXPORT int64_t fdb_fs_enable_network(const char* app, int64_t port);
+FDB_EXPORT int64_t fdb_fs_disable_network(const char* app, int64_t port);
+FDB_EXPORT int64_t fdb_fs_wait_for_pending_writes(const char* app,
+                                                  int64_t port);
+/* Only before the first operation, or after fdb_fs_terminate and a new
+ * fdb_fs_init: the SDK refuses it on a running Firestore. */
+FDB_EXPORT int64_t fdb_fs_clear_persistence(const char* app, int64_t port);
+
+/* Ends the app's Firestore and deletes it, so that fdb_fs_init can make a
+ * new one. Pending calls and listeners are answered as cancelled. Returns 0,
+ * or -1 when an open transaction did not end in time. */
+FDB_EXPORT int64_t fdb_fs_terminate(const char* app);
+
+/* Loads a bundle into the cache. Progress arrives on `port` as snapshot
+ * buffers with an increasing seq, each a CBOR map of taskState
+ * ("running" or "success"), documentsLoaded, totalDocuments, bytesLoaded and
+ * totalBytes. A failure is a negative seq carrying the reason. */
+FDB_EXPORT int64_t fdb_fs_load_bundle(const char* app, const uint8_t* bundle,
+                                      size_t len, int64_t port);
+
+/* Runs a query a loaded bundle named. `source` is 0 for the default, 1 for
+ * the server, 2 for the cache. The result arrives as fdb_fs_query's does. */
+FDB_EXPORT int64_t fdb_fs_named_query_get(const char* app, const char* name,
+                                          int32_t source, int64_t port);
+
+/* Firestore's log verbosity, for every app: debug when enabled, else the
+ * SDK's default. */
+FDB_EXPORT void fdb_fs_set_logging(int32_t enabled);
 
 /* Whether this build linked Firestore. */
 FDB_EXPORT int32_t fdb_have_firestore(void);

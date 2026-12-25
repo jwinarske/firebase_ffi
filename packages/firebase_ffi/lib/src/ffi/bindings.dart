@@ -369,6 +369,51 @@ external int fdbFsListen(Pointer<Char> app, Pointer<Char> path, int port);
 @Native<Int64 Function(Int64)>(symbol: 'fdb_fs_unlisten')
 external int fdbFsUnlisten(int listenerId);
 
+@Native<Int64 Function(Pointer<Char>, Int64)>(symbol: 'fdb_fs_sync_listen')
+external int fdbFsSyncListen(Pointer<Char> app, int port);
+
+@Native<Int64 Function(Pointer<Char>, Int64)>(symbol: 'fdb_fs_enable_network')
+external int fdbFsEnableNetwork(Pointer<Char> app, int port);
+
+@Native<Int64 Function(Pointer<Char>, Int64)>(symbol: 'fdb_fs_disable_network')
+external int fdbFsDisableNetwork(Pointer<Char> app, int port);
+
+@Native<Int64 Function(Pointer<Char>, Int64)>(
+  symbol: 'fdb_fs_wait_for_pending_writes',
+)
+external int fdbFsWaitForPendingWrites(Pointer<Char> app, int port);
+
+@Native<Int64 Function(Pointer<Char>, Int64)>(
+  symbol: 'fdb_fs_clear_persistence',
+)
+external int fdbFsClearPersistence(Pointer<Char> app, int port);
+
+@Native<Int64 Function(Pointer<Char>)>(symbol: 'fdb_fs_terminate')
+external int fdbFsTerminate(Pointer<Char> app);
+
+@Native<Int64 Function(Pointer<Char>, Pointer<Uint8>, Size, Int64)>(
+  symbol: 'fdb_fs_load_bundle',
+)
+external int fdbFsLoadBundle(
+  Pointer<Char> app,
+  Pointer<Uint8> bundle,
+  int len,
+  int port,
+);
+
+@Native<Int64 Function(Pointer<Char>, Pointer<Char>, Int32, Int64)>(
+  symbol: 'fdb_fs_named_query_get',
+)
+external int fdbFsNamedQueryGet(
+  Pointer<Char> app,
+  Pointer<Char> name,
+  int source,
+  int port,
+);
+
+@Native<Void Function(Int32)>(symbol: 'fdb_fs_set_logging')
+external void fdbFsSetLogging(int enabled);
+
 // --- Cloud Storage ---------------------------------------------------------
 
 @Native<Int64 Function()>(symbol: 'fdb_have_storage')

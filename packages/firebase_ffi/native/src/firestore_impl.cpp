@@ -39,6 +39,7 @@ using ::firebase::firestore::FieldPath;
 using ::firebase::firestore::DocumentReference;
 using ::firebase::firestore::DocumentSnapshot;
 using ::firebase::firestore::FieldValue;
+using ::firebase::firestore::Filter;
 using ::firebase::firestore::Firestore;
 using ::firebase::firestore::ListenerRegistration;
 using ::firebase::firestore::MapFieldValue;
@@ -557,6 +558,94 @@ bool ApplyClauseArray(CborValue* array, bool (*apply)(CborValue*, Query*),
   return true;
 }
 
+// A composite filter, Filter.or and Filter.and in the plugin. A node is
+// either a leaf, the same [field, op, value] triple "where" takes, or a map
+// with one key, "and" or "or", over a non-empty array of nodes. The two are
+// told apart by CBOR type, so a field named "and" is still a leaf.
+bool LeafFilter(const std::string& field, const std::string& op,
+                const FieldValue& v, std::vector<Filter>* out) {
+  if (IsDocumentId(field)) {
+    // As ApplyWhere: the operators a cursor needs, and no guesses.
+    const FieldPath path = FieldPath::DocumentId();
+    if (op == "==") {
+      out->push_back(Filter::EqualTo(path, v));
+      return true;
+    }
+    if (op == "in" && v.is_array()) {
+      out->push_back(Filter::In(path, v.array_value()));
+      return true;
+    }
+    return false;
+  }
+  if (op == "==") {
+    out->push_back(Filter::EqualTo(field, v));
+  } else if (op == "!=") {
+    out->push_back(Filter::NotEqualTo(field, v));
+  } else if (op == "<") {
+    out->push_back(Filter::LessThan(field, v));
+  } else if (op == "<=") {
+    out->push_back(Filter::LessThanOrEqualTo(field, v));
+  } else if (op == ">") {
+    out->push_back(Filter::GreaterThan(field, v));
+  } else if (op == ">=") {
+    out->push_back(Filter::GreaterThanOrEqualTo(field, v));
+  } else if (op == "array-contains") {
+    out->push_back(Filter::ArrayContains(field, v));
+  } else if (op == "array-contains-any" && v.is_array()) {
+    out->push_back(Filter::ArrayContainsAny(field, v.array_value()));
+  } else if (op == "in" && v.is_array()) {
+    out->push_back(Filter::In(field, v.array_value()));
+  } else if (op == "not-in" && v.is_array()) {
+    out->push_back(Filter::NotIn(field, v.array_value()));
+  } else {
+    // Refused, as an unknown operator in "where" is.
+    return false;
+  }
+  return true;
+}
+
+// Appends the filter `node` describes to `out`, and advances past it.
+bool BuildFilter(CborValue* node, std::vector<Filter>* out, int depth) {
+  // Firestore allows a few levels at most; this only stops a hostile spec
+  // from recursing through the stack.
+  if (depth > 16) return false;
+  if (cbor_value_is_array(node)) {
+    CborValue it;
+    if (cbor_value_enter_container(node, &it) != CborNoError) return false;
+    std::string field;
+    std::string op;
+    FieldValue value;
+    if (!ReadText(&it, &field)) return false;
+    if (!ReadText(&it, &op)) return false;
+    if (!DecodeValue(&it, &value)) return false;
+    if (!cbor_value_at_end(&it)) return false;
+    if (cbor_value_leave_container(node, &it) != CborNoError) return false;
+    return LeafFilter(field, op, value, out);
+  }
+  if (!cbor_value_is_map(node)) return false;
+  size_t pairs = 0;
+  if (cbor_value_get_map_length(node, &pairs) != CborNoError || pairs != 1) {
+    return false;
+  }
+  CborValue it;
+  if (cbor_value_enter_container(node, &it) != CborNoError) return false;
+  std::string kind;
+  if (!ReadText(&it, &kind)) return false;
+  if (kind != "and" && kind != "or") return false;
+  if (!cbor_value_is_array(&it)) return false;
+  std::vector<Filter> children;
+  CborValue child;
+  if (cbor_value_enter_container(&it, &child) != CborNoError) return false;
+  while (!cbor_value_at_end(&child)) {
+    if (!BuildFilter(&child, &children, depth + 1)) return false;
+  }
+  if (cbor_value_leave_container(&it, &child) != CborNoError) return false;
+  if (children.empty()) return false;
+  if (cbor_value_leave_container(node, &it) != CborNoError) return false;
+  out->push_back(kind == "and" ? Filter::And(children) : Filter::Or(children));
+  return true;
+}
+
 // The documents of a result, each with the id a caller needs to address it
 // again. A bare list of bodies would be unusable: nothing in a document says
 // where it lives.
@@ -783,6 +872,105 @@ bool ParseDocumentCbor(const uint8_t* cbor, size_t len, MapFieldValue* out) {
 
 }  // namespace fdb
 
+namespace {
+
+// Deletes the app's Firestore and answers what it had pending, and its
+// listeners, with `code` and `why`. Shared by deleting the app and by
+// fdb_fs_terminate.
+//
+// The Firestore is deleted outside the lock: doing it waits for callbacks
+// that are running, and a callback may be waiting for the lock. What it had
+// pending it drops, so those are answered here, after it has gone and no
+// completion can still be on its way.
+void ReleaseWith(const char* app, int code, const char* why) {
+  const std::string key = AppKey(app);
+  std::unique_ptr<FirestoreState> state;
+  std::vector<Listening> listening;
+  {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const auto it = g_states.find(key);
+    if (it == g_states.end()) return;
+    state = std::move(it->second);
+    g_states.erase(it);
+    for (auto l = g_listeners.begin(); l != g_listeners.end();) {
+      if (l->second.app != key) {
+        ++l;
+        continue;
+      }
+      listening.push_back(std::move(l->second));
+      l = g_listeners.erase(l);
+    }
+  }
+  for (Listening& l : listening) l.registration.Remove();
+  delete state->firestore;
+
+  for (const auto& entry : state->pending->TakeAll()) {
+    const auto port = static_cast<Dart_Port_DL>(entry.first);
+    if (entry.second) {
+      PostOutcome(port, false, code, why);
+    } else {
+      PostDocument(port, -1, std::vector<uint8_t>());
+    }
+  }
+  const std::vector<uint8_t> reason =
+      ReasonPayload("error " + std::to_string(code) + ": " + why);
+  for (const Listening& l : listening) {
+    PostDocument(static_cast<Dart_Port_DL>(l.port), -1, reason);
+  }
+}
+
+// Starts a call that completes with no value and answers [ok, code, message]
+// on `port`. `start` runs under g_mutex with the app's Firestore.
+template <typename Start>
+int64_t StartVoid(const char* app, int64_t port, Start start) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  FirestoreState* state = StateFor(app);
+  if (state == nullptr) return -1;
+  auto pending = state->pending;
+  pending->Add(port, true);
+  start(state->firestore)
+      .OnCompletion([port, pending](const firebase::Future<void>& f) {
+        if (!pending->Take(port)) return;
+        PostOutcome(static_cast<Dart_Port_DL>(port), f.error() == 0, f.error(),
+                    f.error_message() == nullptr ? "" : f.error_message());
+      });
+  return 0;
+}
+
+// A bundle's progress as a CBOR map with the plugin's names for the fields.
+std::vector<uint8_t> ProgressPayload(
+    const firebase::firestore::LoadBundleTaskProgress& p) {
+  using State = firebase::firestore::LoadBundleTaskProgress::State;
+  const char* state = p.state() == State::kSuccess      ? "success"
+                      : p.state() == State::kInProgress ? "running"
+                                                        : "error";
+  std::vector<uint8_t> out(256);
+  CborEncoder enc;
+  CborEncoder map;
+  cbor_encoder_init(&enc, out.data(), out.size(), 0);
+  cbor_encoder_create_map(&enc, &map, 5);
+  cbor_encode_text_stringz(&map, "taskState");
+  cbor_encode_text_stringz(&map, state);
+  cbor_encode_text_stringz(&map, "documentsLoaded");
+  cbor_encode_int(&map, p.documents_loaded());
+  cbor_encode_text_stringz(&map, "totalDocuments");
+  cbor_encode_int(&map, p.total_documents());
+  cbor_encode_text_stringz(&map, "bytesLoaded");
+  cbor_encode_int(&map, p.bytes_loaded());
+  cbor_encode_text_stringz(&map, "totalBytes");
+  cbor_encode_int(&map, p.total_bytes());
+  cbor_encoder_close_container(&enc, &map);
+  out.resize(cbor_encoder_get_buffer_size(&enc, out.data()));
+  return out;
+}
+
+// What a terminated Firestore's pending calls and listeners are told: the
+// SDK's own code for it, kErrorCancelled.
+constexpr int kTerminatedCode = 1;
+constexpr const char* kTerminated = "the Firestore was terminated";
+
+}  // namespace
+
 extern "C" {
 
 FDB_EXPORT int32_t fdb_have_firestore(void) { return 1; }
@@ -884,46 +1072,11 @@ void fdb_fs_resume(const char* app) {
   if (it != g_states.end()) it->second->closing = false;
 }
 
-// The Firestore is deleted outside the lock: doing it waits for callbacks
-// that are running, and a callback may be waiting for the lock. What it had
-// pending it drops, so those are answered here, after it has gone and no
-// completion can still be on its way.
+// Answers what was pending as failed because the app was deleted.
 void fdb_fs_release(const char* app) {
-  const std::string key = AppKey(app);
-  std::unique_ptr<FirestoreState> state;
-  std::vector<Listening> listening;
-  {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    const auto it = g_states.find(key);
-    if (it == g_states.end()) return;
-    state = std::move(it->second);
-    g_states.erase(it);
-    for (auto l = g_listeners.begin(); l != g_listeners.end();) {
-      if (l->second.app != key) {
-        ++l;
-        continue;
-      }
-      listening.push_back(std::move(l->second));
-      l = g_listeners.erase(l);
-    }
-  }
-  for (Listening& l : listening) l.registration.Remove();
-  delete state->firestore;
-
-  for (const auto& entry : state->pending->TakeAll()) {
-    const auto port = static_cast<Dart_Port_DL>(entry.first);
-    if (entry.second) {
-      PostOutcome(port, false, kAppDeletedCode, kAppDeleted);
-    } else {
-      PostDocument(port, -1, std::vector<uint8_t>());
-    }
-  }
-  const std::vector<uint8_t> reason = ReasonPayload(
-      "error " + std::to_string(kAppDeletedCode) + ": " + kAppDeleted);
-  for (const Listening& l : listening) {
-    PostDocument(static_cast<Dart_Port_DL>(l.port), -1, reason);
-  }
+  ReleaseWith(app, kAppDeletedCode, kAppDeleted);
 }
+
 
 FDB_EXPORT int64_t fdb_fs_set(const char* app, const char* doc_path,
                               const uint8_t* cbor, size_t len, int32_t merge,
@@ -1018,6 +1171,13 @@ static int BuildQuery(Firestore* fs, const char* collection_path,
           if (!ApplyClauseArray(&entry, ApplyWhereClause, &query)) return -3;
         } else if (key == "orderBy") {
           if (!ApplyClauseArray(&entry, ApplyOrderClause, &query)) return -3;
+        } else if (key == "filter") {
+          // BuildFilter advances past the node itself; step back to the loop's
+          // own advance with a copy.
+          CborValue node = entry;
+          std::vector<Filter> filter;
+          if (!BuildFilter(&node, &filter, 0) || filter.size() != 1) return -3;
+          query = query.Where(filter.front());
         } else if (key == "startAt" || key == "startAfter" ||
                    key == "endAt" || key == "endBefore") {
           std::vector<FieldValue> values;
@@ -1625,6 +1785,153 @@ FDB_EXPORT int64_t fdb_fs_unlisten(int64_t listener_id) {
   it->second.registration.Remove();
   g_listeners.erase(it);
   return 0;
+}
+
+// Fires each time every listener on the app has caught up with the same
+// change. Each event is an empty snapshot buffer with an increasing seq:
+// there is nothing to carry but the moment. Stopped by fdb_fs_unlisten.
+FDB_EXPORT int64_t fdb_fs_sync_listen(const char* app, int64_t port) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  FirestoreState* state = StateFor(app);
+  if (state == nullptr) return -1;
+  const int64_t id = g_next_listener++;
+  auto seq = std::make_shared<int64_t>(0);
+  g_listeners[id] = Listening{
+      state->firestore->AddSnapshotsInSyncListener([port, seq]() {
+        PostDocument(static_cast<Dart_Port_DL>(port), ++(*seq),
+                     std::vector<uint8_t>());
+      }),
+      AppKey(app), port};
+  return id;
+}
+
+FDB_EXPORT int64_t fdb_fs_enable_network(const char* app, int64_t port) {
+  return StartVoid(app, port, [](Firestore* fs) { return fs->EnableNetwork(); });
+}
+
+FDB_EXPORT int64_t fdb_fs_disable_network(const char* app, int64_t port) {
+  return StartVoid(app, port,
+                   [](Firestore* fs) { return fs->DisableNetwork(); });
+}
+
+FDB_EXPORT int64_t fdb_fs_wait_for_pending_writes(const char* app,
+                                                  int64_t port) {
+  return StartVoid(app, port,
+                   [](Firestore* fs) { return fs->WaitForPendingWrites(); });
+}
+
+FDB_EXPORT int64_t fdb_fs_clear_persistence(const char* app, int64_t port) {
+  return StartVoid(app, port,
+                   [](Firestore* fs) { return fs->ClearPersistence(); });
+}
+
+// Ends the app's Firestore. Deleting the instance terminates it, and is what
+// lets fdb_fs_init make a fresh one afterwards: a Firestore that was only
+// terminated refuses everything but ClearPersistence for the rest of the
+// process. Pending calls and listeners are answered as cancelled. Returns 0,
+// or -1 when a transaction did not end in time, as for deleting the app.
+FDB_EXPORT int64_t fdb_fs_terminate(const char* app) {
+  if (fdb_fs_quiesce(app) != 0) return -1;
+  ReleaseWith(app, kTerminatedCode, kTerminated);
+  return 0;
+}
+
+// Loads a bundle into the cache. Progress arrives on `port` as snapshot
+// buffers with an increasing seq, each a CBOR map of taskState,
+// documentsLoaded, totalDocuments, bytesLoaded and totalBytes; the last has
+// taskState "success". A failure is a negative seq carrying the reason.
+FDB_EXPORT int64_t fdb_fs_load_bundle(const char* app, const uint8_t* bundle,
+                                      size_t len, int64_t port) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  FirestoreState* state = StateFor(app);
+  if (state == nullptr) return -1;
+  if (bundle == nullptr && len != 0) return -2;
+  const std::string text(reinterpret_cast<const char*>(bundle), len);
+  auto pending = state->pending;
+  pending->Add(port, false);
+  auto seq = std::make_shared<int64_t>(0);
+  state->firestore
+      ->LoadBundle(text,
+                   [port, seq, pending](
+                       const firebase::firestore::LoadBundleTaskProgress& p) {
+                     // The terminal states come from the completion below,
+                     // once, rather than from here as well.
+                     using State =
+                         firebase::firestore::LoadBundleTaskProgress::State;
+                     if (p.state() != State::kInProgress) return;
+                     PostDocument(static_cast<Dart_Port_DL>(port), ++(*seq),
+                                  ProgressPayload(p));
+                   })
+      .OnCompletion(
+          [port, seq, pending](
+              const firebase::Future<firebase::firestore::LoadBundleTaskProgress>&
+                  f) {
+            if (!pending->Take(port)) return;
+            if (f.error() != 0 || f.result() == nullptr) {
+              PostDocument(static_cast<Dart_Port_DL>(port), -1,
+                           ReasonPayload("error " + std::to_string(f.error()) +
+                                         ": " +
+                                         (f.error_message() == nullptr
+                                              ? ""
+                                              : f.error_message())));
+              return;
+            }
+            PostDocument(static_cast<Dart_Port_DL>(port), ++(*seq),
+                         ProgressPayload(*f.result()));
+          });
+  return 0;
+}
+
+// Runs a query a loaded bundle named. `source` is 0 for the default, 1 for
+// the server only, 2 for the cache only. The result arrives as fdb_fs_query's
+// does; a name no bundle defined is seq -1 with the reason.
+FDB_EXPORT int64_t fdb_fs_named_query_get(const char* app, const char* name,
+                                          int32_t source, int64_t port) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  FirestoreState* state = StateFor(app);
+  if (state == nullptr) return -1;
+  if (name == nullptr || source < 0 || source > 2) return -2;
+  const auto from = source == 1   ? firebase::firestore::Source::kServer
+                    : source == 2 ? firebase::firestore::Source::kCache
+                                  : firebase::firestore::Source::kDefault;
+  auto pending = state->pending;
+  pending->Add(port, false);
+  state->firestore->NamedQuery(name).OnCompletion(
+      [port, from, pending](const firebase::Future<Query>& named) {
+        if (named.error() != 0 || named.result() == nullptr) {
+          if (!pending->Take(port)) return;
+          PostDocument(static_cast<Dart_Port_DL>(port), -1,
+                       ReasonPayload("error " + std::to_string(named.error()) +
+                                     ": " +
+                                     (named.error_message() == nullptr
+                                          ? "no such named query"
+                                          : named.error_message())));
+          return;
+        }
+        named.result()->Get(from).OnCompletion(
+            [port, pending](
+                const firebase::Future<firebase::firestore::QuerySnapshot>& f) {
+              if (!pending->Take(port)) return;
+              std::vector<uint8_t> payload;
+              if (f.error() != 0 || f.result() == nullptr) {
+                PostDocument(static_cast<Dart_Port_DL>(port), -1, payload);
+                return;
+              }
+              if (!SerializeQueryResult(*f.result(), payload)) {
+                PostDocument(static_cast<Dart_Port_DL>(port), -2, payload);
+                return;
+              }
+              PostDocument(static_cast<Dart_Port_DL>(port), 1, payload);
+            });
+      });
+  return 0;
+}
+
+// Firestore's log verbosity, for every app: debug when enabled, else the
+// SDK's default.
+FDB_EXPORT void fdb_fs_set_logging(int32_t enabled) {
+  Firestore::set_log_level(enabled != 0 ? firebase::kLogLevelDebug
+                                        : firebase::kLogLevelInfo);
 }
 
 }  // extern "C"
