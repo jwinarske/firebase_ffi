@@ -806,7 +806,7 @@ FDB_EXPORT int64_t fdb_fs_wait_for_pending_writes(const char* app,
 FDB_EXPORT int64_t fdb_fs_clear_persistence(const char* app, int64_t port);
 
 /* Ends the app's Firestore and deletes it, so that fdb_fs_init can make a
- * new one. Pending calls and listeners are answered as cancelled. Returns 0,
+ * new one. Pending calls and listeners are answered as canceled. Returns 0,
  * or -1 when an open transaction did not end in time. */
 FDB_EXPORT int64_t fdb_fs_terminate(const char* app);
 

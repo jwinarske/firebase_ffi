@@ -12,6 +12,7 @@
 // accepts them (a write may contain one) and EncodeValue never produces one.
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -35,17 +36,17 @@
 
 namespace {
 
-using ::firebase::firestore::FieldPath;
 using ::firebase::firestore::DocumentReference;
 using ::firebase::firestore::DocumentSnapshot;
+using ::firebase::firestore::FieldPath;
 using ::firebase::firestore::FieldValue;
 using ::firebase::firestore::Filter;
 using ::firebase::firestore::Firestore;
 using ::firebase::firestore::ListenerRegistration;
 using ::firebase::firestore::MapFieldValue;
 using ::firebase::firestore::Query;
-using ::firebase::firestore::Transaction;
 using ::firebase::firestore::SetOptions;
+using ::firebase::firestore::Transaction;
 
 std::mutex g_mutex;
 
@@ -1077,7 +1078,6 @@ void fdb_fs_release(const char* app) {
   ReleaseWith(app, kAppDeletedCode, kAppDeleted);
 }
 
-
 FDB_EXPORT int64_t fdb_fs_set(const char* app, const char* doc_path,
                               const uint8_t* cbor, size_t len, int32_t merge,
                               int64_t port) {
@@ -1178,8 +1178,8 @@ static int BuildQuery(Firestore* fs, const char* collection_path,
           std::vector<Filter> filter;
           if (!BuildFilter(&node, &filter, 0) || filter.size() != 1) return -3;
           query = query.Where(filter.front());
-        } else if (key == "startAt" || key == "startAfter" ||
-                   key == "endAt" || key == "endBefore") {
+        } else if (key == "startAt" || key == "startAfter" || key == "endAt" ||
+                   key == "endBefore") {
           std::vector<FieldValue> values;
           if (!ReadCursorValues(&entry, &values) || values.empty()) return -3;
           if (key == "startAt") {
@@ -1796,17 +1796,18 @@ FDB_EXPORT int64_t fdb_fs_sync_listen(const char* app, int64_t port) {
   if (state == nullptr) return -1;
   const int64_t id = g_next_listener++;
   auto seq = std::make_shared<int64_t>(0);
-  g_listeners[id] = Listening{
-      state->firestore->AddSnapshotsInSyncListener([port, seq]() {
-        PostDocument(static_cast<Dart_Port_DL>(port), ++(*seq),
-                     std::vector<uint8_t>());
-      }),
-      AppKey(app), port};
+  g_listeners[id] =
+      Listening{state->firestore->AddSnapshotsInSyncListener([port, seq]() {
+                  PostDocument(static_cast<Dart_Port_DL>(port), ++(*seq),
+                               std::vector<uint8_t>());
+                }),
+                AppKey(app), port};
   return id;
 }
 
 FDB_EXPORT int64_t fdb_fs_enable_network(const char* app, int64_t port) {
-  return StartVoid(app, port, [](Firestore* fs) { return fs->EnableNetwork(); });
+  return StartVoid(app, port,
+                   [](Firestore* fs) { return fs->EnableNetwork(); });
 }
 
 FDB_EXPORT int64_t fdb_fs_disable_network(const char* app, int64_t port) {
@@ -1828,7 +1829,7 @@ FDB_EXPORT int64_t fdb_fs_clear_persistence(const char* app, int64_t port) {
 // Ends the app's Firestore. Deleting the instance terminates it, and is what
 // lets fdb_fs_init make a fresh one afterwards: a Firestore that was only
 // terminated refuses everything but ClearPersistence for the rest of the
-// process. Pending calls and listeners are answered as cancelled. Returns 0,
+// process. Pending calls and listeners are answered as canceled. Returns 0,
 // or -1 when a transaction did not end in time, as for deleting the app.
 FDB_EXPORT int64_t fdb_fs_terminate(const char* app) {
   if (fdb_fs_quiesce(app) != 0) return -1;
@@ -1849,7 +1850,8 @@ FDB_EXPORT int64_t fdb_fs_load_bundle(const char* app, const uint8_t* bundle,
   const std::string text(reinterpret_cast<const char*>(bundle), len);
   auto pending = state->pending;
   pending->Add(port, false);
-  auto seq = std::make_shared<int64_t>(0);
+  // The progress listener and the completion may run on different threads.
+  auto seq = std::make_shared<std::atomic<int64_t>>(0);
   state->firestore
       ->LoadBundle(text,
                    [port, seq, pending](
@@ -1862,23 +1864,21 @@ FDB_EXPORT int64_t fdb_fs_load_bundle(const char* app, const uint8_t* bundle,
                      PostDocument(static_cast<Dart_Port_DL>(port), ++(*seq),
                                   ProgressPayload(p));
                    })
-      .OnCompletion(
-          [port, seq, pending](
-              const firebase::Future<firebase::firestore::LoadBundleTaskProgress>&
-                  f) {
-            if (!pending->Take(port)) return;
-            if (f.error() != 0 || f.result() == nullptr) {
-              PostDocument(static_cast<Dart_Port_DL>(port), -1,
-                           ReasonPayload("error " + std::to_string(f.error()) +
-                                         ": " +
-                                         (f.error_message() == nullptr
-                                              ? ""
-                                              : f.error_message())));
-              return;
-            }
-            PostDocument(static_cast<Dart_Port_DL>(port), ++(*seq),
-                         ProgressPayload(*f.result()));
-          });
+      .OnCompletion([port, seq,
+                     pending](const firebase::Future<
+                              firebase::firestore::LoadBundleTaskProgress>& f) {
+        if (!pending->Take(port)) return;
+        if (f.error() != 0 || f.result() == nullptr) {
+          PostDocument(
+              static_cast<Dart_Port_DL>(port), -1,
+              ReasonPayload(
+                  "error " + std::to_string(f.error()) + ": " +
+                  (f.error_message() == nullptr ? "" : f.error_message())));
+          return;
+        }
+        PostDocument(static_cast<Dart_Port_DL>(port), ++(*seq),
+                     ProgressPayload(*f.result()));
+      });
   return 0;
 }
 
@@ -1900,12 +1900,12 @@ FDB_EXPORT int64_t fdb_fs_named_query_get(const char* app, const char* name,
       [port, from, pending](const firebase::Future<Query>& named) {
         if (named.error() != 0 || named.result() == nullptr) {
           if (!pending->Take(port)) return;
-          PostDocument(static_cast<Dart_Port_DL>(port), -1,
-                       ReasonPayload("error " + std::to_string(named.error()) +
-                                     ": " +
-                                     (named.error_message() == nullptr
-                                          ? "no such named query"
-                                          : named.error_message())));
+          PostDocument(
+              static_cast<Dart_Port_DL>(port), -1,
+              ReasonPayload("error " + std::to_string(named.error()) + ": " +
+                            (named.error_message() == nullptr
+                                 ? "no such named query"
+                                 : named.error_message())));
           return;
         }
         named.result()->Get(from).OnCompletion(
