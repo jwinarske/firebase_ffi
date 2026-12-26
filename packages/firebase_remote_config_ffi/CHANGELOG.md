@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+### Changed
+
+- Takes `firebase_core` 5 and `firebase_remote_config` 7 as well as 4
+  and 6.
+
 ## 0.2.0
 
 ### Breaking
