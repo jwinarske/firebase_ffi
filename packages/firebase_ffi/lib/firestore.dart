@@ -528,6 +528,47 @@ class Where {
   final Object? value;
 }
 
+/// A composite filter: [Where] clauses joined by [FirestoreFilter.and] and
+/// [FirestoreFilter.or], to any depth Firestore accepts.
+sealed class FirestoreFilter {
+  const FirestoreFilter();
+
+  /// One clause.
+  const factory FirestoreFilter.where(Where clause) = _WhereFilter;
+
+  /// Every one of [filters]; there must be at least one.
+  const factory FirestoreFilter.and(List<FirestoreFilter> filters) =
+      _CompositeFilter.and;
+
+  /// Any one of [filters]; there must be at least one.
+  const factory FirestoreFilter.or(List<FirestoreFilter> filters) =
+      _CompositeFilter.or;
+
+  /// The spec node the native side reads: a [field, op, value] triple, or a
+  /// one-key map of "and" or "or" over child nodes.
+  Object toSpec();
+}
+
+final class _WhereFilter extends FirestoreFilter {
+  const _WhereFilter(this.clause);
+  final Where clause;
+
+  @override
+  Object toSpec() => [clause.field, clause.op, clause.value];
+}
+
+final class _CompositeFilter extends FirestoreFilter {
+  const _CompositeFilter.and(this.filters) : kind = 'and';
+  const _CompositeFilter.or(this.filters) : kind = 'or';
+  final String kind;
+  final List<FirestoreFilter> filters;
+
+  @override
+  Object toSpec() => {
+    kind: [for (final f in filters) f.toSpec()],
+  };
+}
+
 /// An ordering clause.
 class OrderBy {
   const OrderBy(this.field, {this.descending = false});
@@ -537,6 +578,7 @@ class OrderBy {
 
 Map<String, Object?> _querySpec({
   required List<Where> where,
+  FirestoreFilter? filter,
   required List<OrderBy> orderBy,
   int? limit,
   int? limitToLast,
@@ -551,6 +593,7 @@ Map<String, Object?> _querySpec({
     'where': [
       for (final w in where) [w.field, w.op, w.value],
     ],
+  if (filter != null) 'filter': filter.toSpec(),
   if (orderBy.isNotEmpty)
     'orderBy': [
       for (final o in orderBy) [o.field, o.descending ? 'desc' : 'asc'],
@@ -582,6 +625,9 @@ Uint8List _encodeSpec(Map<String, Object?> spec) => spec.isEmpty
 Future<List<QueryDocument>> queryCollection(
   String collectionPath, {
   List<Where> where = const [],
+
+  /// A composite filter, applied together with [where].
+  FirestoreFilter? filter,
   List<OrderBy> orderBy = const [],
   int? limit,
   int? limitToLast,
@@ -597,6 +643,7 @@ Future<List<QueryDocument>> queryCollection(
 }) {
   final spec = _querySpec(
     where: where,
+    filter: filter,
     orderBy: orderBy,
     limit: limit,
     limitToLast: limitToLast,
@@ -690,6 +737,9 @@ List<QueryDocument> _decodeQueryResult(Uint8List bytes) {
 Stream<List<QueryDocument>> onQuery(
   String collectionPath, {
   List<Where> where = const [],
+
+  /// A composite filter, applied together with [where].
+  FirestoreFilter? filter,
   List<OrderBy> orderBy = const [],
   int? limit,
   int? limitToLast,
@@ -706,6 +756,7 @@ Stream<List<QueryDocument>> onQuery(
   final encoded = _encodeSpec(
     _querySpec(
       where: where,
+      filter: filter,
       orderBy: orderBy,
       limit: limit,
       limitToLast: limitToLast,
@@ -1002,6 +1053,9 @@ class FirestoreBatch {
 Future<int> countCollection(
   String collectionPath, {
   List<Where> where = const [],
+
+  /// A composite filter, applied together with [where].
+  FirestoreFilter? filter,
   List<OrderBy> orderBy = const [],
   int? limit,
   int? limitToLast,
@@ -1011,6 +1065,7 @@ Future<int> countCollection(
   final encoded = _encodeSpec(
     _querySpec(
       where: where,
+      filter: filter,
       orderBy: orderBy,
       limit: limit,
       limitToLast: limitToLast,
@@ -1080,6 +1135,9 @@ Future<double> sumCollection(
   String collectionPath,
   String field, {
   List<Where> where = const [],
+
+  /// A composite filter, applied together with [where].
+  FirestoreFilter? filter,
   List<OrderBy> orderBy = const [],
   int? limit,
   int? limitToLast,
@@ -1091,6 +1149,7 @@ Future<double> sumCollection(
   collectionPath,
   field,
   where: where,
+  filter: filter,
   orderBy: orderBy,
   limit: limit,
   limitToLast: limitToLast,
@@ -1107,6 +1166,9 @@ Future<double> averageCollection(
   String collectionPath,
   String field, {
   List<Where> where = const [],
+
+  /// A composite filter, applied together with [where].
+  FirestoreFilter? filter,
   List<OrderBy> orderBy = const [],
   int? limit,
   int? limitToLast,
@@ -1118,6 +1180,7 @@ Future<double> averageCollection(
   collectionPath,
   field,
   where: where,
+  filter: filter,
   orderBy: orderBy,
   limit: limit,
   limitToLast: limitToLast,
@@ -1139,6 +1202,7 @@ Future<double> _aggregate(
   String collectionPath,
   String field, {
   required List<Where> where,
+  required FirestoreFilter? filter,
   required List<OrderBy> orderBy,
   required int? limit,
   required int? limitToLast,
@@ -1148,6 +1212,7 @@ Future<double> _aggregate(
   final encoded = _encodeSpec(
     _querySpec(
       where: where,
+      filter: filter,
       orderBy: orderBy,
       limit: limit,
       limitToLast: limitToLast,
@@ -1211,6 +1276,244 @@ Future<double> _aggregate(
           : rc == -3 || rc == -4
           ? ArgumentError('this query cannot be aggregated as expressed')
           : StateError('$what $collectionPath failed to start ($rc)'),
+    );
+  }
+  return completer.future;
+}
+
+// --- Sync, network and lifecycle -------------------------------------------
+
+/// Emits each time every listener on the app is in sync with the same
+/// change. Says nothing about the server: a listener's own metadata does.
+/// Canceling the subscription removes the listener.
+Stream<void> onSnapshotsInSync({String? app}) {
+  late StreamController<void> controller;
+  late RawReceivePort receive;
+  var listenerId = 0;
+
+  void stop() {
+    if (listenerId > 0) fdbFsUnlisten(listenerId);
+    receive.close();
+  }
+
+  controller = StreamController<void>(
+    onCancel: stop,
+    onListen: () {
+      receive = RawReceivePort();
+      receive.handler = (Object? message) {
+        final bytes = message! as Uint8List;
+        final seq = ByteData.sublistView(bytes).getInt64(8, Endian.host);
+        if (seq < 0) {
+          final reason = decodeSnapshotValue(bytes);
+          controller.addError(
+            StateError(
+              'snapshots-in-sync listener canceled: ${reason ?? "no reason"}',
+            ),
+          );
+          return;
+        }
+        controller.add(null);
+      };
+      listenerId = _onApp(
+        app,
+        (a) => fdbFsSyncListen(a, receive.sendPort.nativePort),
+      );
+      if (listenerId < 0) {
+        controller.addError(
+          StateError('snapshots-in-sync listen failed ($listenerId)'),
+        );
+        stop();
+      }
+    },
+  );
+  return controller.stream;
+}
+
+/// Turns the network back on after [disableFirestoreNetwork].
+Future<void> enableFirestoreNetwork({String? app}) => _awaitOutcome(
+  (port) => _onApp(app, (a) => fdbFsEnableNetwork(a, port)),
+  'enableNetwork',
+);
+
+/// Serves reads from the cache and queues writes until
+/// [enableFirestoreNetwork].
+Future<void> disableFirestoreNetwork({String? app}) => _awaitOutcome(
+  (port) => _onApp(app, (a) => fdbFsDisableNetwork(a, port)),
+  'disableNetwork',
+);
+
+/// Completes once every write made so far has reached the backend.
+Future<void> waitForPendingWrites({String? app}) => _awaitOutcome(
+  (port) => _onApp(app, (a) => fdbFsWaitForPendingWrites(a, port)),
+  'waitForPendingWrites',
+);
+
+/// Clears the local cache. Only before the first operation, or after
+/// [terminateFirestore] and a new [initFirestore]: the SDK refuses it on a
+/// running Firestore.
+Future<void> clearFirestorePersistence({String? app}) => _awaitOutcome(
+  (port) => _onApp(app, (a) => fdbFsClearPersistence(a, port)),
+  'clearPersistence',
+);
+
+/// Ends the app's Firestore. Pending calls fail and listeners get an error.
+/// [initFirestore] makes a new one, which needs [useFirestoreEmulator] again
+/// if the old one had it.
+void terminateFirestore({String? app}) {
+  final rc = _onApp(app, fdbFsTerminate);
+  if (rc != 0) {
+    throw StateError('terminate failed: a transaction did not end ($rc)');
+  }
+}
+
+/// Firestore's log verbosity for every app: debug when [enabled], else the
+/// SDK's default.
+void setFirestoreLogging(bool enabled) {
+  ensureLibraryLoaded();
+  fdbFsSetLogging(enabled ? 1 : 0);
+}
+
+// --- Bundles ---------------------------------------------------------------
+
+/// How far a [loadBundle] has got.
+class BundleProgress {
+  const BundleProgress({
+    required this.running,
+    required this.documentsLoaded,
+    required this.totalDocuments,
+    required this.bytesLoaded,
+    required this.totalBytes,
+  });
+
+  /// False on the last event, once the bundle is in the cache.
+  final bool running;
+  final int documentsLoaded;
+  final int totalDocuments;
+  final int bytesLoaded;
+  final int totalBytes;
+
+  @override
+  String toString() =>
+      'BundleProgress(${running ? "running" : "done"}, '
+      '$documentsLoaded/$totalDocuments documents, '
+      '$bytesLoaded/$totalBytes bytes)';
+}
+
+/// Loads [bundle] into the cache, emitting progress. The stream ends after
+/// the event with `running` false, or with an error.
+Stream<BundleProgress> loadBundle(Uint8List bundle, {String? app}) {
+  late StreamController<BundleProgress> controller;
+  RawReceivePort? receive;
+  Pointer<Uint8>? buf;
+
+  void stop() {
+    receive?.close();
+    receive = null;
+    if (buf != null) malloc.free(buf!);
+    buf = null;
+  }
+
+  controller = StreamController<BundleProgress>(
+    onCancel: stop,
+    onListen: () {
+      final port = RawReceivePort();
+      receive = port;
+      port.handler = (Object? message) {
+        final bytes = message! as Uint8List;
+        final seq = ByteData.sublistView(bytes).getInt64(8, Endian.host);
+        if (seq < 0) {
+          final reason = decodeSnapshotValue(bytes);
+          controller.addError(
+            FirestoreException(
+              seq.toInt(),
+              '${reason ?? "the bundle did not load"}',
+              'loadBundle',
+            ),
+          );
+          stop();
+          controller.close();
+          return;
+        }
+        final m = decodeSnapshotValue(bytes)! as Map<Object?, Object?>;
+        final running = m['taskState'] == 'running';
+        controller.add(
+          BundleProgress(
+            running: running,
+            documentsLoaded: m['documentsLoaded']! as int,
+            totalDocuments: m['totalDocuments']! as int,
+            bytesLoaded: m['bytesLoaded']! as int,
+            totalBytes: m['totalBytes']! as int,
+          ),
+        );
+        if (!running) {
+          stop();
+          controller.close();
+        }
+      };
+      // Kept until the load ends: the SDK copies it, but freeing before the
+      // call returns would still race the copy.
+      final b = malloc<Uint8>(bundle.isEmpty ? 1 : bundle.length);
+      buf = b;
+      b.asTypedList(bundle.length).setAll(0, bundle);
+      final rc = _onApp(
+        app,
+        (a) => fdbFsLoadBundle(a, b, bundle.length, port.sendPort.nativePort),
+      );
+      if (rc != 0) {
+        controller.addError(StateError('loadBundle failed to start ($rc)'));
+        stop();
+        controller.close();
+      }
+    },
+  );
+  return controller.stream;
+}
+
+/// Where a named query reads from.
+enum NamedQuerySource { serverOrCache, server, cache }
+
+/// Runs the query a loaded bundle named [name].
+Future<List<QueryDocument>> namedQueryGet(
+  String name, {
+  NamedQuerySource source = NamedQuerySource.serverOrCache,
+  String? app,
+}) {
+  final completer = Completer<List<QueryDocument>>();
+  final receive = RawReceivePort();
+  receive.handler = (Object? message) {
+    receive.close();
+    final bytes = message! as Uint8List;
+    final seq = ByteData.sublistView(bytes).getInt64(8, Endian.host);
+    if (seq < 0) {
+      final reason = bytes.length > snapshotHeaderBytes
+          ? decodeSnapshotValue(bytes)
+          : null;
+      completer.completeError(
+        FirestoreException(
+          seq.toInt(),
+          '${reason ?? (seq == -2 ? "the result could not be encoded" : "query failed")}',
+          'namedQueryGet $name',
+        ),
+      );
+      return;
+    }
+    completer.complete(_decodeQueryResult(bytes));
+  };
+  final n = name.toNativeUtf8();
+  final rc = _onApp(
+    app,
+    (a) => fdbFsNamedQueryGet(
+      a,
+      n.cast(),
+      source.index,
+      receive.sendPort.nativePort,
+    ),
+  );
+  calloc.free(n);
+  if (rc != 0) {
+    receive.close();
+    return Future.error(
+      StateError('namedQueryGet $name failed to start ($rc)'),
     );
   }
   return completer.future;

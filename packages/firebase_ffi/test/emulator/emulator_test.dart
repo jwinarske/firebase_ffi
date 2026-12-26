@@ -2965,6 +2965,210 @@ void main() {
       expect(await getDocument('probe/definitely-not-there'), isNull);
     },
   );
+  group(
+    'composite filters',
+    skip: hasFirestore ? null : 'Firestore not bound',
+    () {
+      late String col;
+
+      setUpAll(() async {
+        await signInAnonymously();
+        col = 'cf${DateTime.now().microsecondsSinceEpoch}';
+        for (var i = 0; i < 4; i++) {
+          await setDocument('$col/d$i', {
+            'n': i,
+            'tag': i < 2 ? 'low' : 'high',
+          });
+        }
+      });
+
+      Set<String> ids(List<QueryDocument> docs) => {for (final d in docs) d.id};
+
+      test('or matches either side', () async {
+        final docs = await queryCollection(
+          col,
+          filter: const FirestoreFilter.or([
+            FirestoreFilter.where(Where.equalTo('n', 0)),
+            FirestoreFilter.where(Where.equalTo('n', 3)),
+          ]),
+        );
+        expect(ids(docs), {'d0', 'd3'});
+      });
+
+      test('and nests inside or', () async {
+        final docs = await queryCollection(
+          col,
+          filter: const FirestoreFilter.or([
+            FirestoreFilter.and([
+              FirestoreFilter.where(Where.equalTo('tag', 'low')),
+              FirestoreFilter.where(Where.equalTo('n', 1)),
+            ]),
+            FirestoreFilter.where(Where.equalTo('n', 3)),
+          ]),
+        );
+        expect(ids(docs), {'d1', 'd3'});
+      });
+
+      test('a filter applies together with where', () async {
+        final docs = await queryCollection(
+          col,
+          where: const [Where.equalTo('tag', 'high')],
+          filter: const FirestoreFilter.or([
+            FirestoreFilter.where(Where.equalTo('n', 0)),
+            FirestoreFilter.where(Where.equalTo('n', 2)),
+          ]),
+        );
+        expect(ids(docs), {'d2'});
+      });
+
+      test('count takes a filter', () async {
+        expect(
+          await countCollection(
+            col,
+            filter: const FirestoreFilter.or([
+              FirestoreFilter.where(Where.lessThan('n', 1)),
+              FirestoreFilter.where(Where.greaterThan('n', 2)),
+            ]),
+          ),
+          2,
+        );
+      });
+
+      test('a watched query takes a filter', () async {
+        final first = await onQuery(
+          col,
+          filter: const FirestoreFilter.or([
+            FirestoreFilter.where(Where.equalTo('n', 1)),
+            FirestoreFilter.where(Where.equalTo('n', 2)),
+          ]),
+        ).first.timeout(const Duration(seconds: 10));
+        expect(ids(first), {'d1', 'd2'});
+      });
+
+      test('an empty composite is refused, not run unfiltered', () async {
+        await expectLater(
+          queryCollection(col, filter: const FirestoreFilter.or([])),
+          throwsA(isA<ArgumentError>()),
+        );
+      });
+    },
+  );
+
+  group(
+    'snapshots in sync',
+    skip: hasFirestore ? null : 'Firestore not bound',
+    () {
+      test('fires once the listeners have caught up', () async {
+        await signInAnonymously();
+        final path = 'sync${DateTime.now().microsecondsSinceEpoch}/a';
+        await setDocument(path, {'v': 1});
+        final doc = onDocument(path).listen((_) {});
+        try {
+          await onSnapshotsInSync().first.timeout(const Duration(seconds: 10));
+        } finally {
+          await doc.cancel();
+        }
+      });
+    },
+  );
+
+  group(
+    'firestore network',
+    skip: hasFirestore ? null : 'Firestore not bound',
+    () {
+      test('a write made offline lands once the network is back', () async {
+        await signInAnonymously();
+        final path = 'net${DateTime.now().microsecondsSinceEpoch}/a';
+        await disableFirestoreNetwork();
+        // Not awaited: it completes only once the backend has it.
+        final write = setDocument(path, {'v': 'offline'});
+        await enableFirestoreNetwork();
+        await waitForPendingWrites().timeout(const Duration(seconds: 10));
+        await write.timeout(const Duration(seconds: 10));
+        expect((await getDocument(path))!['v'], 'offline');
+      });
+
+      test('logging can be turned on and off', () {
+        setFirestoreLogging(true);
+        setFirestoreLogging(false);
+      });
+    },
+  );
+
+  group('bundles', skip: hasFirestore ? null : 'Firestore not bound', () {
+    test('a bundle loads, and its named query reads from it', () async {
+      await signInAnonymously();
+      final col = 'bundle${DateTime.now().microsecondsSinceEpoch}';
+      final bundle = _bundle(
+        collection: col,
+        query: 'all-$col',
+        docs: {
+          'a': {'n': 1},
+          'b': {'n': 2},
+        },
+      );
+
+      final progress = await loadBundle(bundle).toList();
+      expect(progress.last.running, isFalse);
+      expect(progress.last.documentsLoaded, 2);
+      expect(progress.last.totalDocuments, 2);
+
+      final docs = await namedQueryGet(
+        'all-$col',
+        source: NamedQuerySource.cache,
+      );
+      expect({for (final d in docs) d.id: d.data['n']}, {'a': 1, 'b': 2});
+    });
+
+    test('a name no bundle defined is an error', () async {
+      await expectLater(
+        namedQueryGet('no-such-query', source: NamedQuerySource.cache),
+        throwsA(isA<FirestoreException>()),
+      );
+    });
+
+    test('a malformed bundle is an error', () async {
+      await expectLater(
+        loadBundle(Uint8List.fromList(utf8.encode('12{not json'))).toList(),
+        throwsA(isA<FirestoreException>()),
+      );
+    });
+  });
+
+  // Last: it ends the default app's Firestore, and what follows would
+  // otherwise run on the new one.
+  group(
+    'firestore terminate',
+    skip: hasFirestore ? null : 'Firestore not bound',
+    () {
+      test('ends listeners, and a new Firestore works', () async {
+        await signInAnonymously();
+        final path = 'term${DateTime.now().microsecondsSinceEpoch}/a';
+        await setDocument(path, {'v': 1});
+
+        final errors = <Object>[];
+        final done = Completer<void>();
+        final sub = onDocument(path).listen(
+          (_) {},
+          onError: (Object e) {
+            errors.add(e);
+            if (!done.isCompleted) done.complete();
+          },
+        );
+        // The listener's first event, so it is registered before the end.
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+
+        terminateFirestore();
+        await done.future.timeout(const Duration(seconds: 10));
+        expect('${errors.single}', contains('terminated'));
+        await sub.cancel();
+
+        initFirestore();
+        useFirestoreEmulator(_host, fsPort);
+        expect((await getDocument(path))!['v'], 1);
+      });
+    },
+  );
 }
 
 /// Polls until [ready], rather than sleeping a guessed interval.
@@ -3073,4 +3277,69 @@ String _unsignedToken(String uid) {
       base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   return '${part({'alg': 'none', 'typ': 'JWT'})}.${part({'aud': 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', 'iss': 'firebase-auth-emulator@example.com', 'sub': 'firebase-auth-emulator@example.com', 'iat': now, 'exp': now + 3600, 'uid': uid})}.';
+}
+
+// A Firestore bundle, built here rather than by the Admin SDK so the suite
+// needs nothing beyond the emulator: length-prefixed JSON elements, the
+// metadata first with the byte count of everything after it.
+Uint8List _bundle({
+  required String collection,
+  required String query,
+  required Map<String, Map<String, int>> docs,
+}) {
+  const root = 'projects/$_projectId/databases/(default)/documents';
+  final time = DateTime.now().toUtc().toIso8601String();
+  final elements = <Map<String, Object?>>[
+    {
+      'namedQuery': {
+        'name': query,
+        'bundledQuery': {
+          'parent': root,
+          'structuredQuery': {
+            'from': [
+              {'collectionId': collection},
+            ],
+          },
+        },
+        'readTime': time,
+      },
+    },
+    for (final e in docs.entries) ...[
+      {
+        'documentMetadata': {
+          'name': '$root/$collection/${e.key}',
+          'readTime': time,
+          'exists': true,
+          'queries': [query],
+        },
+      },
+      {
+        'document': {
+          'name': '$root/$collection/${e.key}',
+          'fields': {
+            for (final f in e.value.entries)
+              f.key: {'integerValue': '${f.value}'},
+          },
+          'createTime': time,
+          'updateTime': time,
+        },
+      },
+    ],
+  ];
+  List<int> framed(Map<String, Object?> element) {
+    final body = utf8.encode(jsonEncode(element));
+    return [...utf8.encode('${body.length}'), ...body];
+  }
+
+  final rest = [for (final e in elements) ...framed(e)];
+  final metadata = framed({
+    'metadata': {
+      'id': query,
+      'createTime': time,
+      'version': 1,
+      'totalDocuments': docs.length,
+      'totalBytes': rest.length,
+    },
+  });
+  return Uint8List.fromList([...metadata, ...rest]);
 }

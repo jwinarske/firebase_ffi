@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `Filter.or` and `Filter.and` in `where`, chained with AND as on the other
+  platforms, in queries, listeners and aggregates.
+- `snapshotsInSync`, `enableNetwork`, `disableNetwork`,
+  `waitForPendingWrites`, `clearPersistence`, `terminate`, `loadBundle`,
+  `namedQueryGet` and `setLoggingEnabled`.  A Firestore made again after
+  `terminate` keeps the emulator the old one had.
+
+### Fixed
+
+- The library documentation said queries, transactions, batches and
+  aggregates were not bound.  They have been for a while.
+
 ## 0.2.1
 
 ### Changed

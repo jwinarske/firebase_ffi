@@ -368,14 +368,24 @@ Future<void> _tour() async {
       '${await ids(fleet.where(FieldPath.documentId, isEqualTo: 'unit0'))}',
     );
 
-    _step('what this implementation does not bind');
-    // Offline persistence, bundles, named queries and the index manager are
-    // the desktop SDK's own gaps, not this binding's. Each names itself.
+    _step('clearPersistence needs a stopped client');
+    // As on the other platforms: it refuses while the client runs, and is
+    // meant for after terminate().
     try {
       await fs.clearPersistence();
-      _note('clearPersistence was unexpectedly implemented');
+      _note('clearPersistence unexpectedly ran on a live client');
+    } on FirebaseException catch (e) {
+      _note('clearPersistence -> ${e.code}: ${e.message}');
+    }
+
+    _step('what this implementation does not bind');
+    // The index manager, pipelines and min/max aggregates are the desktop
+    // SDK's own gaps, not this binding's. Each names itself.
+    try {
+      fs.persistentCacheIndexManager();
+      _note('persistentCacheIndexManager was unexpectedly implemented');
     } on UnimplementedError catch (e) {
-      _note('clearPersistence -> UnimplementedError: ${e.message}');
+      _note('persistentCacheIndexManager -> UnimplementedError: ${e.message}');
     }
     _note(
       'anything not bound throws the platform interface\'s own '

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Firestore composite filters: `FirestoreFilter.or` and
+  `FirestoreFilter.and` over `Where` clauses, to any depth, through a
+  `filter` argument on `queryCollection`, `onQuery` and the aggregates.  The
+  spec gains a `filter` key.
+- Firestore `onSnapshotsInSync`, `enableFirestoreNetwork`,
+  `disableFirestoreNetwork`, `waitForPendingWrites`,
+  `clearFirestorePersistence`, `terminateFirestore`, `loadBundle`,
+  `namedQueryGet` and `setFirestoreLogging`, each on a new ABI call.
+
 ## 0.2.2
 
 ### Added

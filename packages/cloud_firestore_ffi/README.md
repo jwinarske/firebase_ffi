@@ -34,10 +34,15 @@ page at a snapshot. `FieldPath.documentId` works in a `where` too — it is an
 enum rather than a `FieldPath`, and reaches the SDK as the protocol's own
 `__name__`.
 
+`Filter.or` and `Filter.and`, chained with AND as on the other platforms.
+Bundles and the named queries they carry, `snapshotsInSync`, the network calls,
+`waitForPendingWrites`, `terminate` and `clearPersistence`, which, as elsewhere,
+refuses while the client is running.
+
 ## What it does not
 
-Offline persistence, bundles, named queries and the index manager: the desktop
-SDK has no local cache to configure or clear.
+The index manager, index configuration, pipelines, and the minimum and maximum aggregates: the
+desktop SDK has no equivalent.
 
 A method that is not bound throws rather than returning something plausible.
 Silence would be worse: an app cannot tell a value it did not get from one that

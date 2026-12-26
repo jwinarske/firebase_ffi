@@ -3,11 +3,14 @@
 
 /// The `cloud_firestore` implementation for desktop Linux.
 ///
-/// Documents work: get, set, delete and snapshots, with the value types that
-/// need a tag on the wire. Queries do not, and neither do transactions,
-/// batches, aggregates or bundles -- the C ABI binds documents only, so those
-/// keep the platform interface's own `UnimplementedError`, which names the
-/// method rather than failing somewhere further down.
+/// Documents, queries (filters, composite filters, ordering, cursors, limits,
+/// collection groups), aggregates, batches, transactions, bundles and named
+/// queries, snapshots-in-sync, and the network and lifecycle calls.
+///
+/// Not bound, because the desktop C++ SDK has no equivalent: pipelines, index
+/// configuration, and the minimum and maximum aggregates. Those keep the
+/// platform interface's own `UnimplementedError`, which names the method
+/// rather than failing somewhere further down.
 library;
 
 import 'dart:async';
@@ -46,8 +49,14 @@ class CloudFirestoreFfi extends FirebaseFirestorePlatform {
     // Asked again each time for a named app. It costs a lookup, and a named
     // app can be deleted and made again under an instance that outlives it.
     if (_ready && appName == null) return;
+    final fresh = !_ready;
     fdb.initFirestore(app: appName);
     _ready = true;
+    final host = _emulatorHost;
+    final port = _emulatorPort;
+    if (fresh && host != null && port != null) {
+      fdb.useFirestoreEmulator(host, port, app: appName);
+    }
   }
 
   @override
@@ -118,14 +127,137 @@ class CloudFirestoreFfi extends FirebaseFirestorePlatform {
       throw ArgumentError.value(host, 'settings.host', 'port is not a number');
     }
     ensureFirestore();
-    fdb.useFirestoreEmulator(host.substring(0, i), port, app: appName);
+    _useEmulator(host.substring(0, i), port);
   }
 
   @override
   void useEmulator(String host, int port) {
     ensureFirestore();
-    fdb.useFirestoreEmulator(host, port, app: appName);
+    _useEmulator(host, port);
   }
+
+  // Kept so a Firestore made again after terminate() talks to the same
+  // emulator: the settings went with the old one.
+  String? _emulatorHost;
+  int? _emulatorPort;
+
+  void _useEmulator(String host, int port) {
+    fdb.useFirestoreEmulator(host, port, app: appName);
+    _emulatorHost = host;
+    _emulatorPort = port;
+  }
+
+  @override
+  Stream<void> snapshotsInSync() {
+    ensureFirestore();
+    return fdb.onSnapshotsInSync(app: appName);
+  }
+
+  @override
+  Future<void> enableNetwork() => _guard('enableNetwork', () {
+    ensureFirestore();
+    return fdb.enableFirestoreNetwork(app: appName);
+  });
+
+  @override
+  Future<void> disableNetwork() => _guard('disableNetwork', () {
+    ensureFirestore();
+    return fdb.disableFirestoreNetwork(app: appName);
+  });
+
+  @override
+  Future<void> waitForPendingWrites() => _guard('waitForPendingWrites', () {
+    ensureFirestore();
+    return fdb.waitForPendingWrites(app: appName);
+  });
+
+  @override
+  Future<void> clearPersistence() => _guard('clearPersistence', () {
+    ensureFirestore();
+    return fdb.clearFirestorePersistence(app: appName);
+  });
+
+  @override
+  Future<void> terminate() async {
+    if (!_ready) return;
+    fdb.terminateFirestore(app: appName);
+    _ready = false;
+  }
+
+  @override
+  Future<void> setLoggingEnabled(bool enabled) async =>
+      fdb.setFirestoreLogging(enabled);
+
+  @override
+  LoadBundleTaskPlatform loadBundle(Uint8List bundle) {
+    ensureFirestore();
+    return FfiLoadBundleTask(fdb.loadBundle(bundle, app: appName));
+  }
+
+  @override
+  Future<QuerySnapshotPlatform> namedQueryGet(
+    String name, {
+    GetOptions options = const GetOptions(),
+  }) => _guard('namedQueryGet', () async {
+    ensureFirestore();
+    final docs = await fdb.namedQueryGet(
+      name,
+      source: switch (options.source) {
+        Source.server => fdb.NamedQuerySource.server,
+        Source.cache => fdb.NamedQuerySource.cache,
+        Source.serverAndCache => fdb.NamedQuerySource.serverOrCache,
+      },
+      app: appName,
+    );
+    return FfiQuery.snapshotOf(this, docs);
+  });
+
+  /// The binding's exception as the plugin's.
+  Future<T> _guard<T>(String what, Future<T> Function() call) async {
+    try {
+      return await call();
+    } on fdb.FirestoreException catch (e) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        code: '${e.code}',
+        message: '$what: ${e.message}',
+      );
+    }
+  }
+}
+
+/// A bundle load, as the plugin's task.
+class FfiLoadBundleTask
+    extends LoadBundleTaskPlatform<LoadBundleTaskSnapshotPlatform> {
+  FfiLoadBundleTask(Stream<fdb.BundleProgress> progress)
+    : stream = progress
+          .map(
+            (p) => LoadBundleTaskSnapshotPlatform(
+              p.running
+                  ? LoadBundleTaskState.running
+                  : LoadBundleTaskState.success,
+              {
+                'bytesLoaded': p.bytesLoaded,
+                'documentsLoaded': p.documentsLoaded,
+                'totalBytes': p.totalBytes,
+                'totalDocuments': p.totalDocuments,
+              },
+            ),
+          )
+          .handleError((Object e) {
+            if (e is fdb.FirestoreException) {
+              throw FirebaseException(
+                plugin: 'cloud_firestore',
+                code: '${e.code}',
+                message: 'loadBundle: ${e.message}',
+              );
+            }
+            throw e;
+          })
+          .asBroadcastStream();
+
+  @override
+  final Stream<LoadBundleTaskSnapshotPlatform> stream;
 }
 
 /// One document.
@@ -309,6 +441,48 @@ class FfiQuery extends QueryPlatform {
     'where': [...((parameters['where'] as List?) ?? const []), ...conditions],
   });
 
+  // Chained filters are combined with AND, as the plugin's own method-channel
+  // implementation and the native SDKs do.
+  @override
+  QueryPlatform whereFilter(FilterPlatformInterface filter) {
+    final existing = parameters['filters'];
+    return _with({
+      'filters': existing == null
+          ? filter.toJson()
+          : <String, Object?>{
+              'op': 'AND',
+              'queries': [existing, filter.toJson()],
+            },
+    });
+  }
+
+  /// The composite filter whereFilter built, in the binding's terms.
+  fdb.FirestoreFilter? get filterSpec {
+    final f = parameters['filters'];
+    return f is Map ? _filterToFfi(f) : null;
+  }
+
+  static fdb.FirestoreFilter _filterToFfi(Map<Object?, Object?> node) {
+    final queries = node['queries'];
+    if (queries is List) {
+      final children = [
+        for (final q in queries) _filterToFfi(q as Map<Object?, Object?>),
+      ];
+      return switch (node['op']) {
+        'AND' => fdb.FirestoreFilter.and(children),
+        'OR' => fdb.FirestoreFilter.or(children),
+        final op => throw UnsupportedError('unsupported filter operator: $op'),
+      };
+    }
+    return fdb.FirestoreFilter.where(
+      fdb.Where(
+        _fieldName(node['fieldPath']),
+        _operatorToken(node['op']),
+        _valueToFfi(node['value']),
+      ),
+    );
+  }
+
   @override
   QueryPlatform orderBy(Iterable<List<dynamic>> orders) => _with({
     'orderBy': [...((parameters['orderBy'] as List?) ?? const []), ...orders],
@@ -375,6 +549,7 @@ class FfiQuery extends QueryPlatform {
       docs = await fdb.queryCollection(
         collectionPath,
         where: whereClauses,
+        filter: filterSpec,
         orderBy: orderClauses,
         limit: parameters['limit'] as int?,
         limitToLast: parameters['limitToLast'] as int?,
@@ -511,6 +686,7 @@ class FfiQuery extends QueryPlatform {
         .onQuery(
           collectionPath,
           where: whereClauses,
+          filter: filterSpec,
           orderBy: orderClauses,
           limit: parameters['limit'] as int?,
           limitToLast: parameters['limitToLast'] as int?,
@@ -525,25 +701,28 @@ class FfiQuery extends QueryPlatform {
   }
 
   QuerySnapshotPlatform _toQuerySnapshot(List<fdb.QueryDocument> docs) =>
-      QuerySnapshotPlatform(
-        [
-          for (final d in docs)
-            DocumentSnapshotPlatform(
-              ffiFirestore,
-              d.path,
-              _fromFfi(d.data),
-              InternalSnapshotMetadata(
-                hasPendingWrites: false,
-                isFromCache: false,
-              ),
-            ),
-        ],
-        // Document changes need the previous result to diff against, which the
-        // SDK reports through a listener option this ABI does not bind. An
-        // empty list is honest; a fabricated one would drive rebuilds wrongly.
-        const [],
-        SnapshotMetadataPlatform(false, false),
-      );
+      snapshotOf(ffiFirestore, docs);
+
+  /// A query result as the plugin wants it.
+  static QuerySnapshotPlatform snapshotOf(
+    CloudFirestoreFfi ffiFirestore,
+    List<fdb.QueryDocument> docs,
+  ) => QuerySnapshotPlatform(
+    [
+      for (final d in docs)
+        DocumentSnapshotPlatform(
+          ffiFirestore,
+          d.path,
+          _fromFfi(d.data),
+          InternalSnapshotMetadata(hasPendingWrites: false, isFromCache: false),
+        ),
+    ],
+    // Document changes need the previous result to diff against, which the
+    // SDK reports through a listener option this ABI does not bind. An
+    // empty list is honest; a fabricated one would drive rebuilds wrongly.
+    const [],
+    SnapshotMetadataPlatform(false, false),
+  );
 
   /// The plugin converts every field name to a FieldPath before it reaches
   /// here, and a FieldPath's toString() is `FieldPath([tag])` -- which the C++
@@ -614,6 +793,7 @@ class FfiAggregateQuery extends AggregateQueryPlatform {
             count = await fdb.countCollection(
               _query.collectionPath,
               where: _query.whereClauses,
+              filter: _query.filterSpec,
               orderBy: _query.orderClauses,
               limit: _query.parameters['limit'] as int?,
               limitToLast: _query.parameters['limitToLast'] as int?,
@@ -629,6 +809,7 @@ class FfiAggregateQuery extends AggregateQueryPlatform {
                   _query.collectionPath,
                   aggregate.field!,
                   where: _query.whereClauses,
+                  filter: _query.filterSpec,
                   orderBy: _query.orderClauses,
                   limit: _query.parameters['limit'] as int?,
                   limitToLast: _query.parameters['limitToLast'] as int?,
@@ -646,6 +827,7 @@ class FfiAggregateQuery extends AggregateQueryPlatform {
                   _query.collectionPath,
                   aggregate.field!,
                   where: _query.whereClauses,
+                  filter: _query.filterSpec,
                   orderBy: _query.orderClauses,
                   limit: _query.parameters['limit'] as int?,
                   limitToLast: _query.parameters['limitToLast'] as int?,
