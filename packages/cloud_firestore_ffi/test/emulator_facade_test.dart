@@ -387,7 +387,9 @@ void main() {
     // What separates update from set(merge: true).
     await expectLater(
       FirebaseFirestore.instance.doc('probe_up/not-there').update({'n': 1}),
-      throwsA(isA<FirebaseException>()),
+      throwsA(
+        isA<FirebaseException>().having((e) => e.code, 'code', 'not-found'),
+      ),
     );
 
     await ref.delete();
@@ -458,7 +460,16 @@ void main() {
     // finished, which makes it the point to sign out from.
     await auth.authStateChanges().first;
     await auth.signOut();
-    await expectLater(ref.set({'n': 1}), throwsA(isA<FirebaseException>()));
+    await expectLater(
+      ref.set({'n': 1}),
+      throwsA(
+        isA<FirebaseException>().having(
+          (e) => e.code,
+          'code',
+          'permission-denied',
+        ),
+      ),
+    );
 
     await auth.signInAnonymously();
     await ref.set({'n': 1});
