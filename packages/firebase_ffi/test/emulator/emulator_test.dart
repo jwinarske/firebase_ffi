@@ -1366,6 +1366,29 @@ void main() {
           .toList();
     }
 
+    // What the SDK keeps for an app, for a failure to show: Linux writes
+    // under XDG_DATA_HOME, macOS under Application Support.
+    String cacheFiles(String app) {
+      final home = Platform.environment['HOME'];
+      final root = Platform.isMacOS && home != null
+          ? '$home/Library/Application Support'
+          : Platform.environment['XDG_DATA_HOME'];
+      if (root == null || !Directory(root).existsSync()) return 'no $root';
+      try {
+        final files = Directory(root)
+            .listSync(recursive: true, followLinks: false)
+            .whereType<File>()
+            .where((f) => f.path.split('/').contains(app))
+            .map((f) => '${f.path} ${f.lengthSync()}')
+            .toList();
+        return files.isEmpty
+            ? 'nothing for $app under $root'
+            : files.join('\n');
+      } on FileSystemException catch (e) {
+        return 'listing $root: $e';
+      }
+    }
+
     setUp(() async => signInAnonymously());
 
     test('each app keeps its own cache on one database', () async {
@@ -1430,7 +1453,10 @@ void main() {
       final deadline = DateTime.now().add(const Duration(seconds: 20));
       while (await readValue('$path/n') != 7) {
         if (DateTime.now().isAfter(deadline)) {
-          fail('timed out waiting for the cached write to reach the server');
+          fail(
+            'timed out waiting for the cached write to reach the server\n'
+            '${cacheFiles(name)}',
+          );
         }
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
