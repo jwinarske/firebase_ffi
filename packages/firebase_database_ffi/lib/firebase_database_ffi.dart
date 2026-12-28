@@ -6,15 +6,13 @@
 /// Values, queries, child events, transactions and `onDisconnect` route to the
 /// C++ SDK.
 ///
-/// Two things the desktop SDK cannot do, refused rather than approximated:
+/// One thing the desktop SDK cannot do, refused rather than approximated:
+/// `startAfter` and `endBefore`. The C++ SDK has `StartAt`, `EndAt` and
+/// `EqualTo` and no exclusive form. Treating an exclusive bound as an
+/// inclusive one returns one extra child and reports nothing wrong.
 ///
-///  * `startAfter` and `endBefore`. The C++ SDK has `StartAt`, `EndAt` and
-///    `EqualTo` and no exclusive form. Treating an exclusive bound as an
-///    inclusive one returns one extra child and reports nothing wrong.
-///  * Persistence and its cache size. There is no on-disk cache to configure.
-///
-/// Priorities, `keepSynced`, `purgeOutstandingWrites` and `get()` with query
-/// modifiers are all bound.
+/// Priorities, `keepSynced`, `purgeOutstandingWrites`, `get()` with query
+/// modifiers, and persistence with its cache size are all bound.
 library;
 
 import 'dart:async';
@@ -66,16 +64,12 @@ class FirebaseDatabaseFfi extends DatabasePlatform {
   Future<void> goOffline() async => fdb.goOffline(app: _appOf(this));
 
   @override
-  void setPersistenceEnabled(bool enabled) {
-    if (!enabled) return;
-    // Accepted only when it asks for the behavior that is already the case.
-    throw UnimplementedError('the desktop SDK has no on-disk cache to enable');
-  }
+  void setPersistenceEnabled(bool enabled) =>
+      fdb.setPersistenceEnabled(enabled, app: _appOf(this));
 
   @override
-  void setPersistenceCacheSizeBytes(int cacheSize) {
-    throw UnimplementedError('the desktop SDK has no on-disk cache to size');
-  }
+  void setPersistenceCacheSizeBytes(int cacheSize) =>
+      fdb.setPersistenceCacheSizeBytes(cacheSize, app: _appOf(this));
 
   @override
   void setLoggingEnabled(bool enabled) {

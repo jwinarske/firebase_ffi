@@ -1320,6 +1320,118 @@ void main() {
     });
   });
 
+  group('database persistence', () {
+    // A named app per test, set up before its first database operation: the
+    // SDK applies persistence only then.
+    Future<void> start(String name) async {
+      initNamedApp(
+        name: name,
+        appId: '1:1:android:1',
+        apiKey: 'emulator-does-not-check-this',
+        projectId: _projectId,
+        databaseUrl: _databaseUrl(dbPort),
+      );
+      setPersistenceEnabled(true, app: name);
+      setPersistenceCacheSizeBytes(2 * 1024 * 1024, app: name);
+      initAuth(app: name);
+      useAuthEmulator(_host, authPort, app: name);
+      await authStateChanges(app: name).first;
+      await signInAnonymously(app: name);
+    }
+
+    void stop(String name) {
+      try {
+        signOut(app: name);
+        deleteNamedApp(name);
+      } on StateError {
+        // The test deleted it.
+      }
+    }
+
+    String probe(String tag) =>
+        'probe/persist_${DateTime.now().microsecondsSinceEpoch}_$tag';
+
+    // The leveldb directories under the SDK's data directory, by app name.
+    List<String> caches(String app) {
+      final data = Platform.environment['XDG_DATA_HOME'];
+      if (data == null) return const [];
+      return Directory(data)
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where(
+            (f) =>
+                f.path.endsWith('/CURRENT') && f.path.split('/').contains(app),
+          )
+          .map((f) => f.parent.path)
+          .toList();
+    }
+
+    setUp(() async => signInAnonymously());
+
+    test('each app keeps its own cache on one database', () async {
+      if (Platform.environment['XDG_DATA_HOME'] == null) {
+        markTestSkipped('XDG_DATA_HOME unset: the cache is not this run\'s');
+        return;
+      }
+      const a = 'persist-a', b = 'persist-b';
+      addTearDown(() => stop(a));
+      addTearDown(() => stop(b));
+      await start(a);
+      await start(b);
+      final path = probe('two');
+      await setValue('$path/a', 1, app: a);
+      await setValue('$path/b', 2, app: b);
+      expect(await readValue(path), {'a': 1, 'b': 2});
+
+      expect(caches(a), hasLength(1));
+      expect(caches(b), hasLength(1));
+      expect(caches(a).single, isNot(caches(b).single));
+      await removeValue(path);
+    });
+
+    test('a write made offline survives deleting the app', () async {
+      const name = 'persist-offline';
+      addTearDown(() => stop(name));
+      await start(name);
+      final path = probe('offline');
+      // Connected first, so the Repo is up and the cache open.
+      await setValue('$path/seen', true, app: name);
+
+      goOffline(app: name);
+      final lost = setValue(
+        '$path/n',
+        7,
+        app: name,
+      ).then((_) => 'answered', onError: (Object e) => 'failed');
+      deleteNamedApp(name);
+      await lost.timeout(const Duration(seconds: 10));
+      expect(await readValue('$path/n'), isNull);
+
+      // The same app again: its cache still holds the write, and sends it.
+      await start(name);
+      goOnline(app: name);
+      final deadline = DateTime.now().add(const Duration(seconds: 20));
+      while (await readValue('$path/n') != 7) {
+        if (DateTime.now().isAfter(deadline)) {
+          fail('timed out waiting for the cached write to reach the server');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      await removeValue(path);
+    });
+
+    test('settings for an app with no database are refused', () {
+      expect(
+        () => setPersistenceEnabled(true, app: 'nobody'),
+        throwsStateError,
+      );
+      expect(
+        () => setPersistenceCacheSizeBytes(2 * 1024 * 1024, app: 'nobody'),
+        throwsStateError,
+      );
+    });
+  });
+
   group('storage', skip: hasStorage ? null : 'Storage not bound', () {
     // The rules require an authenticated caller, so a binding that loses the
     // credential fails here rather than passing against an open emulator.

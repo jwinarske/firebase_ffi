@@ -790,6 +790,16 @@ external int fdbDbGoOffline(Pointer<Char> app);
 @Native<Int64 Function(Pointer<Char>)>(symbol: 'fdb_db_go_online')
 external int fdbDbGoOnline(Pointer<Char> app);
 
+@Native<Int64 Function(Pointer<Char>, Int32)>(
+  symbol: 'fdb_db_set_persistence_enabled',
+)
+external int fdbDbSetPersistenceEnabled(Pointer<Char> app, int enabled);
+
+@Native<Int64 Function(Pointer<Char>, Int64)>(
+  symbol: 'fdb_db_set_persistence_cache_size',
+)
+external int fdbDbSetPersistenceCacheSize(Pointer<Char> app, int bytes);
+
 @Native<Int64 Function(Pointer<Char>, Pointer<Char>, Int64)>(
   symbol: 'fdb_db_txn_run',
 )

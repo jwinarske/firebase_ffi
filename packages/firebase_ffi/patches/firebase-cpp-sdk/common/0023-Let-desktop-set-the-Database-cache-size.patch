@@ -1,0 +1,124 @@
+From: Joel Winarske <joel.winarske@linux.com>
+Subject: [PATCH] Let desktop set the Database cache size
+
+The desktop cache is sized by kDefaultCacheSize, 10 MiB, with nothing to
+change it. Android has FirebaseDatabase.setPersistenceCacheSizeBytes and
+iOS FIRDatabase.persistenceCacheSizeBytes, and the C++ SDK exposes
+neither.
+
+Database::set_persistence_cache_size_bytes sets it. Like
+set_persistence_enabled it takes effect only before the Repo exists.
+The public API is shaped for every platform; this implements desktop,
+and Android and iOS would forward to their native settings.
+
+Upstream: none yet. A feature request.
+
+--- a/database/src/common/database.cc	2026-12-28 09:36:26.745760220 -0800
++++ b/database/src/common/database.cc	2026-12-28 09:37:45.165824116 -0800
+@@ -202,6 +202,14 @@
+   if (internal_) internal_->SetPersistenceEnabled(enabled);
+ }
+ 
++// Desktop only for now. Android's FirebaseDatabase and iOS's FIRDatabase
++// both have a cache size setting for the other two to forward to.
++#if defined(FIREBASE_TARGET_DESKTOP)
++void Database::set_persistence_cache_size_bytes(uint64_t size) {
++  if (internal_) internal_->SetPersistenceCacheSizeBytes(size);
++}
++#endif  // defined(FIREBASE_TARGET_DESKTOP)
++
+ void Database::set_log_level(LogLevel log_level) {
+   if (internal_) internal_->set_log_level(log_level);
+ }
+--- a/database/src/desktop/core/repo.cc	2026-12-28 09:37:45.158432094 -0800
++++ b/database/src/desktop/core/repo.cc	2026-12-28 09:37:45.165750366 -0800
+@@ -444,9 +444,7 @@
+ // Null when the cache cannot be opened, which includes one another process
+ // holds open: leveldb takes a lock on the directory.
+ static std::unique_ptr<PersistenceManagerInterface> CreatePersistenceManager(
+-    const char* app_data_path, LoggerBase* logger) {
+-  static const uint64_t kDefaultCacheSize = 10 * 1024 * 1024;
+-
++    const char* app_data_path, uint64_t cache_size_bytes, LoggerBase* logger) {
+   auto persistence_storage_engine =
+       std::make_unique<LevelDbPersistenceStorageEngine>(logger);
+ 
+@@ -457,7 +455,7 @@
+   auto tracked_query_manager = std::make_unique<TrackedQueryManager>(
+       persistence_storage_engine.get(), logger);
+ 
+-  auto cache_policy = std::make_unique<LRUCachePolicy>(kDefaultCacheSize);
++  auto cache_policy = std::make_unique<LRUCachePolicy>(cache_size_bytes);
+ 
+   return std::make_unique<PersistenceManager>(
+       std::move(persistence_storage_engine), std::move(tracked_query_manager),
+@@ -523,8 +521,9 @@
+     // leave server_sync_tree_ null for every later call to dereference.
+     std::unique_ptr<PersistenceManagerInterface> persistence_manager;
+     if (persistence_enabled_ && !app_data_path.empty()) {
+-      persistence_manager =
+-          CreatePersistenceManager(app_data_path.c_str(), logger_);
++      persistence_manager = CreatePersistenceManager(
++          app_data_path.c_str(), database_->persistence_cache_size_bytes(),
++          logger_);
+     }
+     // Includes a cache that would not open: the SyncTree dereferences its
+     // persistence manager on every write.
+--- a/database/src/desktop/database_desktop.cc	2026-12-28 09:36:26.744048309 -0800
++++ b/database/src/desktop/database_desktop.cc	2026-12-28 09:37:45.165809047 -0800
+@@ -187,6 +187,13 @@
+   }
+ }
+ 
++void DatabaseInternal::SetPersistenceCacheSizeBytes(uint64_t size) {
++  MutexLock lock(repo_mutex_);
++  if (!repo_) {
++    persistence_cache_size_bytes_ = size;
++  }
++}
++
+ void DatabaseInternal::set_log_level(LogLevel log_level) {
+   logger_.SetLogLevel(log_level);
+ }
+--- a/database/src/desktop/database_desktop.h	2026-12-28 09:36:26.742295940 -0800
++++ b/database/src/desktop/database_desktop.h	2026-12-28 09:37:45.165793508 -0800
+@@ -94,6 +94,13 @@
+ 
+   void SetPersistenceEnabled(bool enabled);
+ 
++  // The on-disk cache's size. Like SetPersistenceEnabled, it takes effect only
++  // before the first operation.
++  void SetPersistenceCacheSizeBytes(uint64_t size);
++  uint64_t persistence_cache_size_bytes() const {
++    return persistence_cache_size_bytes_;
++  }
++
+   // Set the logging verbosity.
+   void set_log_level(LogLevel log_level);
+ 
+@@ -178,6 +185,7 @@
+   std::string constructor_url_;
+ 
+   bool persistence_enabled_ = false;
++  uint64_t persistence_cache_size_bytes_ = 10 * 1024 * 1024;
+ 
+   // The logger for this instance of the database.
+   Logger logger_;
+--- a/database/src/include/firebase/database.h	2026-12-28 09:36:26.747428318 -0800
++++ b/database/src/include/firebase/database.h	2026-12-28 09:37:45.165839495 -0800
+@@ -163,6 +163,15 @@
+   /// (disk) storage, or false to discard pending writes when the app exists.
+   void set_persistence_enabled(bool enabled);
+ 
++  /// Sets the size of the on-disk cache that set_persistence_enabled turns
++  /// on, 10 MiB by default. Like set_persistence_enabled, call it before any
++  /// other use of this Database.
++  ///
++  /// @note Desktop only.
++  ///
++  /// @param[in] size The cache size in bytes.
++  void set_persistence_cache_size_bytes(uint64_t size);
++
+   /// Set the log verbosity of this Database instance.
+   ///
+   /// The log filtering is cumulative with Firebase App. That is, this library's

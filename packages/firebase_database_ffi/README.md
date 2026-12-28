@@ -23,10 +23,15 @@ connects to that app's `databaseURL` as whoever is signed in on it. Deleting
 the app fails its open transactions and pending writes, and sends each
 listener an error.
 
+`setPersistenceEnabled(true)` keeps synced data and pending writes in an
+on-disk cache, under `$XDG_DATA_HOME`, one per app and database url. Call it,
+and `setPersistenceCacheSizeBytes`, before the first database operation: as on
+Android, both are ignored after it. A cache that cannot be opened, such as one
+another process of the same app holds, leaves the app running without one.
+
 ## What it does not
 
-`startAfter` and `endBefore` have no exclusive form in the C++ SDK, and
-there is no on-disk cache to enable or size.
+`startAfter` and `endBefore` have no exclusive form in the C++ SDK.
 
 A method that is not bound throws rather than returning something plausible.
 Silence would be worse: an app cannot tell a value it did not get from one that

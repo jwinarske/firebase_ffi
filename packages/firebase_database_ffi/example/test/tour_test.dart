@@ -303,12 +303,13 @@ Future<void> _tour() async {
       'attached, so a later read is already local',
     );
     await scores.keepSynced(false);
-    try {
-      db.setPersistenceEnabled(true);
-      _note('persistence was unexpectedly enabled');
-    } on UnimplementedError catch (e) {
-      _note('setPersistenceEnabled -> UnimplementedError: ${e.message}');
-    }
+    // Only before the first operation, as on Android: this database is in
+    // use, so the call is accepted and changes nothing.
+    db.setPersistenceEnabled(true);
+    _note(
+      'setPersistenceEnabled(true) before the first operation keeps an '
+      'on-disk cache; this late it is ignored, as on Android',
+    );
 
     _step('ordering survives to the snapshot');
     // children is ordered by the query; the value is a map the SDK sorts by

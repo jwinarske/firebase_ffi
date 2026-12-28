@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Database `setPersistenceEnabled` and `setPersistenceCacheSizeBytes`, on
+  new ABI calls.  Off by default, as before.
+- SDK patches 0021-0024: a cache leveldb will not open falls back to none
+  instead of crashing on the first write, each app gets its own cache
+  directory, `Database::set_persistence_cache_size_bytes` sets the size
+  on desktop, and writes still pending in the cache are sent at the next
+  start.
+
 ## 0.2.3
 
 ### Added

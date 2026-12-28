@@ -1,0 +1,50 @@
+From: Joel Winarske <joel.winarske@linux.com>
+Subject: [PATCH] Fall back to no Database cache when leveldb will not open it
+
+With set_persistence_enabled(true), Repo opens a leveldb cache through
+CreatePersistenceManager. When leveldb's Initialize fails, it returns an
+empty unique_ptr, and SyncTree dereferences that on the first write.
+
+Initialize fails when another Repo holds the directory: leveldb takes a
+lock on it. A second process of the same app is enough, and so is a
+second app in one process with the same package name and url (0022).
+
+It now returns null, and Repo keeps no cache, as 0009 does for a
+directory that cannot be placed. The error above it says why.
+
+Upstream: none yet. A sibling of
+https://github.com/firebase/firebase-cpp-sdk/issues/1981, same null
+member, different cause.
+
+--- a/database/src/desktop/core/repo.cc	2026-12-28 09:36:26.740397334 -0800
++++ b/database/src/desktop/core/repo.cc	2026-12-28 09:37:45.150918881 -0800
+@@ -441,6 +441,8 @@
+   PostEvents(events);
+ }
+ 
++// Null when the cache cannot be opened, which includes one another process
++// holds open: leveldb takes a lock on the directory.
+ static std::unique_ptr<PersistenceManagerInterface> CreatePersistenceManager(
+     const char* app_data_path, LoggerBase* logger) {
+   static const uint64_t kDefaultCacheSize = 10 * 1024 * 1024;
+@@ -450,7 +452,7 @@
+ 
+   if (!persistence_storage_engine->Initialize(app_data_path)) {
+     logger->LogError("Could not initialize persistence");
+-    return std::unique_ptr<PersistenceManager>();
++    return nullptr;
+   }
+   auto tracked_query_manager = std::make_unique<TrackedQueryManager>(
+       persistence_storage_engine.get(), logger);
+@@ -519,7 +521,10 @@
+     if (persistence_enabled_ && !app_data_path.empty()) {
+       persistence_manager =
+           CreatePersistenceManager(app_data_path.c_str(), logger_);
+-    } else {
++    }
++    // Includes a cache that would not open: the SyncTree dereferences its
++    // persistence manager on every write.
++    if (!persistence_manager) {
+       persistence_manager = std::make_unique<NoopPersistenceManager>();
+     }
+ 

@@ -653,6 +653,43 @@ void goOnline({String? app}) {
   if (_onApp(app, fdbDbGoOnline) != 0) throw _noDatabase('goOnline', app);
 }
 
+/// Keeps an on-disk cache of synced data and pending writes, so both survive
+/// a restart. Off by default.
+///
+/// Takes effect only before the app's first database operation and is
+/// ignored after it, as on Android. The cache lives under the user's data
+/// directory, one per app and database url. When it cannot be opened, as when
+/// another process of the same app holds it, the app runs without one and the
+/// SDK logs why.
+void setPersistenceEnabled(bool enabled, {String? app}) {
+  if (_onApp(app, (a) => fdbDbSetPersistenceEnabled(a, enabled ? 1 : 0)) != 0) {
+    throw _noDatabase('setPersistenceEnabled', app);
+  }
+}
+
+/// The smallest and largest cache sizes [setPersistenceCacheSizeBytes]
+/// accepts, the bounds Android enforces.
+const int minPersistenceCacheSizeBytes = 1024 * 1024;
+const int maxPersistenceCacheSizeBytes = 100 * 1024 * 1024;
+
+/// Sets the on-disk cache's size in bytes, 10 MiB by default. Like
+/// [setPersistenceEnabled], only before the app's first database operation.
+void setPersistenceCacheSizeBytes(int bytes, {String? app}) {
+  if (bytes < minPersistenceCacheSizeBytes ||
+      bytes > maxPersistenceCacheSizeBytes) {
+    throw RangeError.range(
+      bytes,
+      minPersistenceCacheSizeBytes,
+      maxPersistenceCacheSizeBytes,
+      'bytes',
+      'cache sizes below 1 MiB or above 100 MiB are not supported',
+    );
+  }
+  if (_onApp(app, (a) => fdbDbSetPersistenceCacheSize(a, bytes)) != 0) {
+    throw _noDatabase('setPersistenceCacheSizeBytes', app);
+  }
+}
+
 /// Reads [path] once, through a listener.
 ///
 /// There is no server read on desktop. `DatabaseReference::GetValue` completes

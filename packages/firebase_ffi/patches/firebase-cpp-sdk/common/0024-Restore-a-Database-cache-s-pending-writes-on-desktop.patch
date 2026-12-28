@@ -1,0 +1,125 @@
+From: Joel Winarske <joel.winarske@linux.com>
+Subject: [PATCH] Restore a Database cache's pending writes on desktop
+
+With persistence on, Repo saves each write to the leveldb cache before
+sending it, and removes it when the server acknowledges. Nothing reads
+them back: LoadUserWrites has no caller. A write still pending when the
+app exits stays in the cache, is never sent, and the next run's writes,
+numbered from 0 again, are saved over it.
+
+Android's Repo.restoreWrites sends them again at startup. Repo now does
+the same once the sync tree exists: each write goes back into the sync
+tree, without saving it a second time, and to the connection, which
+holds it until it can send it. Later writes are numbered after the
+restored ones. leveldb returns the records in key order, the id as a
+string, so they are sorted by id first.
+
+A restored write has no future to complete: whoever asked for it was in
+the earlier run.
+
+Upstream: none yet.
+
+--- a/database/src/desktop/core/repo.cc	2026-12-28 09:43:50.071042998 -0800
++++ b/database/src/desktop/core/repo.cc	2026-12-28 09:43:55.622937697 -0800
+@@ -14,6 +14,7 @@
+ 
+ #include "database/src/desktop/core/repo.h"
+ 
++#include <algorithm>
+ #include <cassert>
+ #include <cstdint>
+ #include <string>
+@@ -520,6 +521,7 @@
+     // to keeping none: the error above says why, and returning instead would
+     // leave server_sync_tree_ null for every later call to dereference.
+     std::unique_ptr<PersistenceManagerInterface> persistence_manager;
++    PersistenceManagerInterface* persistence = nullptr;
+     if (persistence_enabled_ && !app_data_path.empty()) {
+       persistence_manager = CreatePersistenceManager(
+           app_data_path.c_str(), database_->persistence_cache_size_bytes(),
+@@ -529,6 +531,8 @@
+     // persistence manager on every write.
+     if (!persistence_manager) {
+       persistence_manager = std::make_unique<NoopPersistenceManager>();
++    } else {
++      persistence = persistence_manager.get();
+     }
+ 
+     // Set up listen provider.
+@@ -541,6 +545,8 @@
+         std::move(pending_write_tree), std::move(persistence_manager),
+         std::move(listen_provider));
+     listen_provider_ptr->set_sync_tree(server_sync_tree_.get());
++
++    if (persistence) RestoreWrites(persistence);
+   }
+ 
+   // Set up info sync tree.
+@@ -868,6 +874,54 @@
+ 
+ WriteId Repo::GetNextWriteId() { return next_write_id_++; }
+ 
++void Repo::RestoreWrites(PersistenceManagerInterface* persistence) {
++  std::vector<UserWriteRecord> writes = persistence->LoadUserWrites();
++  // leveldb keys them by the id as a string, so "10" comes before "2".
++  std::sort(writes.begin(), writes.end(),
++            [](const UserWriteRecord& a, const UserWriteRecord& b) {
++              return a.write_id < b.write_id;
++            });
++  Variant server_values = GenerateServerValues(server_time_offset_);
++  for (const UserWriteRecord& write : writes) {
++    // Later writes take ids after these. Starting again from 0 would save
++    // them over the records restored here.
++    next_write_id_ = write.write_id + 1;
++    // No future: whoever asked for the write was in the earlier run.
++    auto response = std::make_shared<SetValueResponse>(
++        Repo::ThisRef(this), write.path, write.write_id, nullptr,
++        SafeFutureHandle<void>(), [](const connection::ResponsePtr& ptr) {
++          auto* response = static_cast<SetValueResponse*>(ptr.get());
++          Repo::ThisRefLock lock(&response->repo_ref());
++          Repo* repo = lock.GetReference();
++          if (repo == nullptr) return;
++          repo->AckWriteAndRerunTransactions(response->write_id(),
++                                             response->path(),
++                                             response->GetErrorCode());
++        });
++    if (write.is_overwrite) {
++      connection_->Put(write.path, write.overwrite, response);
++      Variant resolved =
++          ResolveDeferredValueSnapshot(write.overwrite, server_values);
++      PostEvents(server_sync_tree_->ApplyUserOverwrite(
++          write.path, write.overwrite, resolved, write.write_id,
++          write.visible ? kOverwriteVisible : kOverwriteInvisible,
++          kDoNotPersist));
++    } else {
++      // The wire form of a merge: each child's path to its value.
++      Variant children = Variant::EmptyMap();
++      write.merge.write_tree().CallOnEach(
++          Path(), [&children](const Path& path, const Variant& value) {
++            children.map()[path.str()] = value;
++          });
++      connection_->Merge(write.path, children, response);
++      CompoundWrite resolved =
++          ResolveDeferredValueMerge(write.merge, server_values);
++      PostEvents(server_sync_tree_->ApplyUserMerge(
++          write.path, write.merge, resolved, write.write_id, kDoNotPersist));
++    }
++  }
++}
++
+ Path Repo::RerunTransactions(const Path& changed_path) {
+   Tree<std::vector<TransactionDataPtr>>* root_most_transaction_node =
+       GetAncestorTransactionNode(changed_path);
+--- a/database/src/desktop/core/repo.h	2026-12-28 09:43:50.071014263 -0800
++++ b/database/src/desktop/core/repo.h	2026-12-28 09:43:50.078433577 -0800
+@@ -126,6 +126,10 @@
+   // and must be run on the run loop
+   void DeferredInitialization();
+ 
++  // Sends the writes an on-disk cache still holds from an earlier run, and
++  // puts them back in the sync tree.
++  void RestoreWrites(PersistenceManagerInterface* persistence);
++
+   Path RerunTransactions(const Path& changed_path);
+ 
+   void SendAllReadyTransactions();
