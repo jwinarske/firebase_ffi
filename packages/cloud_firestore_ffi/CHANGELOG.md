@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `FirebaseException.code` is the code the other `cloud_firestore` platforms
+  report, such as `not-found`, `permission-denied` and
+  `failed-precondition`, in place of the SDK's error number as a string.
+  The names are the FlutterFire Windows plugin's.  An error the table does
+  not name is `unknown`, with the number kept in the message.  Code that
+  compared `code` against a number has to change.
+
+### Fixed
+
+- Errors on `snapshots()`, `snapshotsInSync()` and bundle loads came
+  through as the binding's `FirestoreException` rather than
+  `FirebaseException`.
+
 ## 0.2.2
 
 ### Added

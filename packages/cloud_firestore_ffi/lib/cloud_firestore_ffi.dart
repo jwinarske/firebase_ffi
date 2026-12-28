@@ -21,6 +21,8 @@ import 'package:cloud_firestore_platform_interface/cloud_firestore_platform_inte
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_ffi/firestore.dart' as fdb;
 
+import 'src/error_codes.dart';
+
 /// Registered by Flutter on Linux via `dartPluginClass`.
 class CloudFirestoreFfi extends FirebaseFirestorePlatform {
   CloudFirestoreFfi({FirebaseApp? app, String? databaseId})
@@ -150,7 +152,10 @@ class CloudFirestoreFfi extends FirebaseFirestorePlatform {
   @override
   Stream<void> snapshotsInSync() {
     ensureFirestore();
-    return fdb.onSnapshotsInSync(app: appName);
+    return withFirestoreErrors(
+      fdb.onSnapshotsInSync(app: appName),
+      'snapshotsInSync',
+    );
   }
 
   @override
@@ -217,11 +222,7 @@ class CloudFirestoreFfi extends FirebaseFirestorePlatform {
     try {
       return await call();
     } on fdb.FirestoreException catch (e) {
-      throw FirebaseException(
-        plugin: 'cloud_firestore',
-        code: '${e.code}',
-        message: '$what: ${e.message}',
-      );
+      throw firestoreExceptionOf(e, what);
     }
   }
 }
@@ -230,7 +231,7 @@ class CloudFirestoreFfi extends FirebaseFirestorePlatform {
 class FfiLoadBundleTask
     extends LoadBundleTaskPlatform<LoadBundleTaskSnapshotPlatform> {
   FfiLoadBundleTask(Stream<fdb.BundleProgress> progress)
-    : stream = progress
+    : stream = withFirestoreErrors(progress, 'loadBundle')
           .map(
             (p) => LoadBundleTaskSnapshotPlatform(
               p.running
@@ -244,16 +245,6 @@ class FfiLoadBundleTask
               },
             ),
           )
-          .handleError((Object e) {
-            if (e is fdb.FirestoreException) {
-              throw FirebaseException(
-                plugin: 'cloud_firestore',
-                code: '${e.code}',
-                message: 'loadBundle: ${e.message}',
-              );
-            }
-            throw e;
-          })
           .asBroadcastStream();
 
   @override
@@ -296,11 +287,7 @@ class FfiDocumentReference extends DocumentReferencePlatform {
     try {
       await batch.commit();
     } on fdb.FirestoreException catch (e) {
-      throw FirebaseException(
-        plugin: 'cloud_firestore',
-        code: '${e.code}',
-        message: 'update: ${e.message}',
-      );
+      throw firestoreExceptionOf(e, 'update');
     }
   }
 
@@ -331,7 +318,10 @@ class FfiDocumentReference extends DocumentReferencePlatform {
     required ListenSource listenSource,
   }) {
     ffiFirestore.ensureFirestore();
-    return fdb.onDocument(path, app: ffiFirestore.appName).map(_snapshot);
+    return withFirestoreErrors(
+      fdb.onDocument(path, app: ffiFirestore.appName),
+      'snapshots',
+    ).map(_snapshot);
   }
 
   DocumentSnapshotPlatform _snapshot(Map<String, Object?>? data) =>
@@ -350,11 +340,7 @@ class FfiDocumentReference extends DocumentReferencePlatform {
     try {
       return await op();
     } on fdb.FirestoreException catch (e) {
-      throw FirebaseException(
-        plugin: 'cloud_firestore',
-        code: '${e.code}',
-        message: '$what: ${e.message}',
-      );
+      throw firestoreExceptionOf(e, what);
     }
   }
 }
@@ -561,11 +547,7 @@ class FfiQuery extends QueryPlatform {
         app: ffiFirestore.appName,
       );
     } on fdb.FirestoreException catch (e) {
-      throw FirebaseException(
-        plugin: 'cloud_firestore',
-        code: '${e.code}',
-        message: 'query: ${e.message}',
-      );
+      throw firestoreExceptionOf(e, 'query');
     }
 
     return _toQuerySnapshot(docs);
@@ -682,22 +664,23 @@ class FfiQuery extends QueryPlatform {
     required ListenSource listenSource,
   }) {
     ffiFirestore.ensureFirestore();
-    return fdb
-        .onQuery(
-          collectionPath,
-          where: whereClauses,
-          filter: filterSpec,
-          orderBy: orderClauses,
-          limit: parameters['limit'] as int?,
-          limitToLast: parameters['limitToLast'] as int?,
-          startAt: _cursor('startAt'),
-          startAfter: _cursor('startAfter'),
-          endAt: _cursor('endAt'),
-          endBefore: _cursor('endBefore'),
-          collectionGroup: isGroup,
-          app: ffiFirestore.appName,
-        )
-        .map(_toQuerySnapshot);
+    return withFirestoreErrors(
+      fdb.onQuery(
+        collectionPath,
+        where: whereClauses,
+        filter: filterSpec,
+        orderBy: orderClauses,
+        limit: parameters['limit'] as int?,
+        limitToLast: parameters['limitToLast'] as int?,
+        startAt: _cursor('startAt'),
+        startAfter: _cursor('startAfter'),
+        endAt: _cursor('endAt'),
+        endBefore: _cursor('endBefore'),
+        collectionGroup: isGroup,
+        app: ffiFirestore.appName,
+      ),
+      'query snapshots',
+    ).map(_toQuerySnapshot);
   }
 
   QuerySnapshotPlatform _toQuerySnapshot(List<fdb.QueryDocument> docs) =>
@@ -839,11 +822,7 @@ class FfiAggregateQuery extends AggregateQueryPlatform {
         }
       }
     } on fdb.FirestoreException catch (e) {
-      throw FirebaseException(
-        plugin: 'cloud_firestore',
-        code: '${e.code}',
-        message: 'aggregate: ${e.message}',
-      );
+      throw firestoreExceptionOf(e, 'aggregate');
     }
 
     return AggregateQuerySnapshotPlatform(
@@ -927,11 +906,7 @@ class FfiWriteBatch extends WriteBatchPlatform {
     try {
       await _batch.commit();
     } on fdb.FirestoreException catch (e) {
-      throw FirebaseException(
-        plugin: 'cloud_firestore',
-        code: '${e.code}',
-        message: 'batch commit: ${e.message}',
-      );
+      throw firestoreExceptionOf(e, 'batch commit');
     }
   }
 }
@@ -952,11 +927,7 @@ class FfiTransaction extends TransactionPlatform {
     try {
       data = await _tx.get(documentPath);
     } on fdb.FirestoreException catch (e) {
-      throw FirebaseException(
-        plugin: 'cloud_firestore',
-        code: '${e.code}',
-        message: 'transaction get: ${e.message}',
-      );
+      throw firestoreExceptionOf(e, 'transaction get');
     }
     return DocumentSnapshotPlatform(
       _firestore,
