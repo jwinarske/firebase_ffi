@@ -46,6 +46,9 @@ Future<void> main() async {
   // emulator hosts to 10.0.2.2 there — the address an Android emulator uses
   // for its host. This implementation is the Linux one, so the tour says so.
   debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+  // The test binding answers every dart:io HTTP request with 400, and a
+  // streaming callable goes over HTTP. An app has no binding to undo.
+  HttpOverrides.global = null;
   test('tour', _tour, timeout: const Timeout(Duration(minutes: 5)));
 }
 
@@ -149,16 +152,22 @@ Future<void> _tour() async {
     'this tour does when FIREBASE_EMULATOR_HOST is set',
   );
 
-  // ── The gaps ────────────────────────────────────────────────────────────
-  _step('what this implementation does not bind');
-  // Streaming callables need a chunked response the desktop C++ SDK does not
-  // surface. Calling one names itself rather than hanging on a stream that
-  // will never produce an event.
-  try {
-    functions.httpsCallable('echo').stream(null);
-    _note('stream() was unexpectedly implemented');
-  } on UnimplementedError catch (e) {
-    _note('HttpsCallable.stream() -> UnimplementedError: ${e.message}');
+  // ── Streaming ──────────────────────────────────────────────────────────
+  _step('a streaming callable');
+  // The desktop C++ SDK has no streaming call, so stream() speaks the
+  // callable protocol over HTTP, with the user's and App Check's tokens as the
+  // SDK would send them. Each chunk arrives as the function sends it, then the
+  // result. countdown sends from..1, then answers.
+  await for (final event
+      in functions.httpsCallable('countdown').stream<int, String>({
+        'from': 3,
+      })) {
+    switch (event) {
+      case Chunk<int, String>(:final partialData):
+        _note('chunk: $partialData');
+      case Result<int, String>(:final result):
+        _note('result: ${result.data}');
+    }
   }
 }
 

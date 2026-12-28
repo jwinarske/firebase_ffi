@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `HttpsCallable.stream()`.  The desktop SDK has no streaming call, so the
+  plugin speaks the callable protocol over HTTP: chunks as the function
+  sends them, then the result, with the user's ID token and the App Check
+  token when there are any.  `timeout` bounds the wait for the response to
+  start, `TimeLimit` the whole stream, and `Abort` fails it at once.
+  Cancelling the subscription closes the connection.  An error, mid-stream
+  or not, is a `FirebaseFunctionsException` with the code the function
+  threw.
+
 ## 0.2.1
 
 ### Changed

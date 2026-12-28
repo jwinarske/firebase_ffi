@@ -5,8 +5,9 @@
 // mentions firebase_ffi.
 //
 // The callables are the ones in packages/firebase_ffi/test/emulator/functions:
-// echo returns its argument, add sums two numbers, boom throws, and where is
-// deployed to europe-west1 only.
+// echo returns its argument, add sums two numbers, boom throws, where is
+// deployed to europe-west1 only, countdown streams, and streamBoom streams a
+// chunk and then throws.
 //
 // Skipped without FIREBASE_EMULATOR_HOST.
 @TestOn('vm')
@@ -16,6 +17,8 @@ import 'dart:io';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:cloud_functions_ffi/cloud_functions_ffi.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth_ffi/firebase_auth_ffi.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_ffi/firebase_core_ffi.dart';
 import 'package:flutter/foundation.dart';
@@ -34,14 +37,21 @@ void main() {
         Platform.environment['FIREBASE_FUNCTIONS_EMULATOR_PORT'] ?? '',
       ) ??
       5001;
+  final authPort =
+      int.tryParse(Platform.environment['FIREBASE_AUTH_EMULATOR_PORT'] ?? '') ??
+      9099;
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    // The test binding answers every dart:io HTTP request with 400. stream()
+    // speaks HTTP itself, so these tests need the real client.
+    HttpOverrides.global = null;
     // See firebase_auth_ffi: a test binding reports Android, and
     // useFunctionsEmulator rewrites the host to 10.0.2.2 there. This is the
     // Linux implementation.
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     FirebaseCoreFfi.registerWith();
+    FirebaseAuthFfi.registerWith();
     CloudFunctionsFfi.registerWith();
 
     await Firebase.initializeApp(
@@ -53,6 +63,7 @@ void main() {
       ),
     );
     FirebaseFunctions.instance.useFunctionsEmulator(host, fnPort);
+    await FirebaseAuth.instance.useAuthEmulator(host, authPort);
   });
 
   tearDownAll(() => debugDefaultTargetPlatformOverride = null);
@@ -159,6 +170,104 @@ void main() {
         'b': 3,
       })).data,
       5,
+    );
+  });
+
+  test('a stream yields its chunks, then the result', () async {
+    final events = await FirebaseFunctions.instance
+        .httpsCallable('countdown')
+        .stream<int, String>({'from': 3})
+        .toList();
+    expect(
+      [
+        for (final e in events)
+          if (e is Chunk<int, String>) e.partialData,
+      ],
+      [3, 2, 1],
+    );
+    expect(events.last, isA<Result<int, String>>());
+    expect((events.last as Result<int, String>).result.data, 'liftoff');
+  });
+
+  test(
+    'a callable that does not stream answers a stream with its result',
+    () async {
+      final events = await FirebaseFunctions.instance
+          .httpsCallable('add')
+          .stream<Object?, int>({'a': 20, 'b': 22})
+          .toList();
+      expect(events, hasLength(1));
+      expect((events.single as Result<Object?, int>).result.data, 42);
+    },
+  );
+
+  test(
+    'a stream that fails surfaces as a FirebaseFunctionsException',
+    () async {
+      final stream = FirebaseFunctions.instance
+          .httpsCallable('streamBoom')
+          .stream<String, Object?>();
+      await expectLater(
+        stream,
+        emitsInOrder([
+          isA<Chunk<String, Object?>>().having(
+            (c) => c.partialData,
+            'partialData',
+            'first',
+          ),
+          emitsError(
+            isA<FirebaseFunctionsException>()
+                .having((e) => e.code, 'code', 'failed-precondition')
+                .having((e) => e.message, 'message', 'deliberate failure'),
+          ),
+        ]),
+      );
+    },
+  );
+
+  test('a stream reaches a callable by URL and in another region', () async {
+    final byUrl = await FirebaseFunctions.instance
+        .httpsCallableFromUri(
+          Uri.parse('http://$host:$fnPort/$_projectId/us-central1/countdown'),
+        )
+        .stream<int, String>({'from': 1})
+        .toList();
+    expect(byUrl.whereType<Chunk<int, String>>(), hasLength(1));
+
+    final eu = FirebaseFunctions.instanceFor(region: 'europe-west1')
+      ..useFunctionsEmulator(host, fnPort);
+    final events = await eu
+        .httpsCallable('where')
+        .stream<Object?, String>()
+        .toList();
+    expect(
+      (events.single as Result<Object?, String>).result.data,
+      'europe-west1',
+    );
+  });
+
+  test('a stream calls as the signed-in user', () async {
+    final user = (await FirebaseAuth.instance.signInAnonymously()).user!;
+    addTearDown(FirebaseAuth.instance.signOut);
+    final events = await FirebaseFunctions.instance
+        .httpsCallable('whoami')
+        .stream<Object?, String?>()
+        .toList();
+    expect((events.single as Result<Object?, String?>).result.data, user.uid);
+  });
+
+  test('an aborted stream fails as cancelled before it is sent', () async {
+    final callable = FirebaseFunctions.instance.httpsCallable(
+      'countdown',
+      options: HttpsCallableOptions(webAbortSignal: Abort('not wanted')),
+    );
+    await expectLater(
+      callable.stream<int, String>({'from': 1}),
+      emitsError(
+        isA<FirebaseFunctionsException>()
+            .having((e) => e.code, 'code', 'cancelled')
+            .having((e) => e.message, 'message', 'not wanted'),
+      ),
     );
   });
 }

@@ -41,7 +41,7 @@ naming the method — so what is missing says so rather than being silently
 absent. Firestore's queries, cursors, transactions, batches, sentinels and
 aggregates are all there, with composite filters, bundles, named queries and
 the network calls; what is still unbound is walked through by each package's
-example tour — Storage listing, streaming callables, Remote Config's update
+example tour — Storage listing, Remote Config's update
 listener, Firestore's index manager, and the Database's exclusive
 cursors.
 
