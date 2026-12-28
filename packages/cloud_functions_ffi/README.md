@@ -24,10 +24,15 @@ calls as whoever is signed in on that app. Deleting the app waits up to five
 seconds for its calls, blocking while it does. It throws, and leaves the app
 in place, if one outlasts the wait.
 
+Streaming callables work: the desktop SDK has no streaming call, so
+`stream()` speaks the callable protocol over HTTP itself, with the user's ID
+token and the App Check token when there are any.  `timeout` bounds the wait
+for the response to start; `webAbortSignal`'s `TimeLimit` bounds the whole
+stream.  Cancelling the subscription closes the connection.
+
 ## What it does not
 
-Streaming callables: the desktop SDK has no streaming call. The `timeout`
-option is not applied either, the SDK takes none.
+The `timeout` option is not applied to `call()`: the SDK takes none.
 
 A method that is not bound throws rather than returning something plausible.
 Silence would be worse: an app cannot tell a value it did not get from one that

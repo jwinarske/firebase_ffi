@@ -8,15 +8,19 @@
 /// Realtime Database uses, so a map of scalars, lists and nested maps arrives
 /// as itself rather than as JSON text.
 ///
-/// Streaming callables keep the platform interface's own `UnimplementedError`:
-/// the desktop SDK has no streaming call to route them to.
+/// The desktop SDK has no streaming call, so `stream()` speaks the callable
+/// protocol over HTTP itself, with the same tokens the SDK would send.
 library;
 
 import 'dart:async';
 
 import 'package:cloud_functions_platform_interface/cloud_functions_platform_interface.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_ffi/app_check.dart' as fac;
+import 'package:firebase_ffi/auth.dart' as fauth;
 import 'package:firebase_ffi/functions.dart' as fdb;
+
+import 'src/streaming.dart';
 
 /// Registered by Flutter on Linux via `dartPluginClass`.
 class CloudFunctionsFfi extends FirebaseFunctionsPlatform {
@@ -129,6 +133,62 @@ class FfiHttpsCallable extends HttpsCallablePlatform {
         message: e.message,
         details: null,
       );
+    }
+  }
+
+  @override
+  Stream<dynamic> stream(Object? parameters) async* {
+    final signal = options.webAbortSignal;
+    if (signal is Abort) {
+      throw FirebaseFunctionsException(
+        code: 'cancelled',
+        message: '${signal.reason ?? 'CANCELLED'}',
+      );
+    }
+    final app = _functions.app ?? Firebase.app();
+    final url = callableUrl(
+      uri: uri,
+      origin: origin,
+      name: name,
+      region: _functions.region,
+      projectId: app.options.projectId,
+    );
+    final headers = streamHeaders(
+      idToken: await _idToken(),
+      appCheckToken: await _appCheckToken(),
+    );
+    yield* streamCallable(
+      url,
+      parameters,
+      headers: headers,
+      timeout: options.timeout,
+      timeLimit: signal is TimeLimit ? signal.time : null,
+    );
+  }
+
+  // The signed-in user's token, or none. As on the other platforms a call
+  // goes out without one when there is no user, or no auth in this build, or
+  // the token cannot be had; the function decides whether that is enough.
+  Future<String?> _idToken() async {
+    final app = _functions._app;
+    try {
+      if (fauth.currentUid(app: app) == null) return null;
+      return await fauth.idToken(app: app);
+    } on Object {
+      return null;
+    }
+  }
+
+  // The App Check token, or none when App Check is not set up for this app.
+  Future<String?> _appCheckToken() async {
+    final app = _functions._app;
+    try {
+      final token = options.limitedUseAppCheckToken
+          ? await fac.limitedUseAppCheckToken(app: app)
+          : await fac.appCheckToken(app: app);
+      return token.token;
+    } on Object {
+      return null;
     }
   }
 

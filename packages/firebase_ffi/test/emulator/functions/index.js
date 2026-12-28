@@ -37,3 +37,19 @@ exports.attested = onCall((request) => ({
 // Deployed somewhere other than the default region, so a test can tell which
 // region a call went to: the emulator serves this under europe-west1 only.
 exports.where = onCall({region: "europe-west1"}, () => "europe-west1");
+
+// Streams a countdown from `from`, then answers, so a test sees chunks arrive
+// before the result.
+exports.countdown = onCall(async (request, response) => {
+  for (let i = request.data.from; i > 0; i--) {
+    await response.sendChunk(i);
+  }
+  return "liftoff";
+});
+
+// Sends a chunk and then fails, so a stream's error path carries a real code
+// after data has arrived.
+exports.streamBoom = onCall(async (request, response) => {
+  await response.sendChunk("first");
+  throw new HttpsError("failed-precondition", "deliberate failure");
+});
