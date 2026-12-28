@@ -1369,8 +1369,10 @@ void main() {
     setUp(() async => signInAnonymously());
 
     test('each app keeps its own cache on one database', () async {
-      if (Platform.environment['XDG_DATA_HOME'] == null) {
-        markTestSkipped('XDG_DATA_HOME unset: the cache is not this run\'s');
+      // Only Linux puts it under XDG_DATA_HOME; macOS uses Application
+      // Support and Windows LOCALAPPDATA, which are not this run's.
+      if (!Platform.isLinux || Platform.environment['XDG_DATA_HOME'] == null) {
+        markTestSkipped('the cache is not under this run\'s XDG_DATA_HOME');
         return;
       }
       const a = 'persist-a', b = 'persist-b';
@@ -1390,6 +1392,12 @@ void main() {
     });
 
     test('a write made offline survives deleting the app', () async {
+      // The emulator url puts ':' and '?' in the cache path, which NTFS
+      // refuses, so on Windows the app runs with no cache (#1981).
+      if (Platform.isWindows) {
+        markTestSkipped('no cache for an emulator url on Windows');
+        return;
+      }
       const name = 'persist-offline';
       addTearDown(() => stop(name));
       await start(name);
@@ -1397,12 +1405,21 @@ void main() {
       // Connected first, so the Repo is up and the cache open.
       await setValue('$path/seen', true, app: name);
 
+      // The write is saved to the cache when the SDK applies it locally, on
+      // its own thread.  Wait for the local event, or deleting the app can
+      // beat it there.
+      final applied = Completer<void>();
+      final sub = onValue('$path/n', app: name).listen((s) {
+        if (s.value == 7 && !applied.isCompleted) applied.complete();
+      }, onError: (Object _) {});
       goOffline(app: name);
       final lost = setValue(
         '$path/n',
         7,
         app: name,
       ).then((_) => 'answered', onError: (Object e) => 'failed');
+      await applied.future.timeout(const Duration(seconds: 10));
+      await sub.cancel();
       deleteNamedApp(name);
       await lost.timeout(const Duration(seconds: 10));
       expect(await readValue('$path/n'), isNull);
