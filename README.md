@@ -14,10 +14,10 @@ plugins have no implementation.
 | [`firebase_auth_ffi`](packages/firebase_auth_ffi) | `firebase_auth` for Linux: anonymous, custom-token, email/password and credential sign-in, and account management. |
 | [`firebase_storage_ffi`](packages/firebase_storage_ffi) | `firebase_storage` for Linux: objects, metadata, download URLs. |
 | [`cloud_firestore_ffi`](packages/cloud_firestore_ffi) | `cloud_firestore` for Linux: documents, with the tagged value types. |
-| [`cloud_functions_ffi`](packages/cloud_functions_ffi) | `cloud_functions` for Linux: callables by name. |
+| [`cloud_functions_ffi`](packages/cloud_functions_ffi) | `cloud_functions` for Linux: callables by name, and streaming callables. |
 | [`firebase_remote_config_ffi`](packages/firebase_remote_config_ffi) | `firebase_remote_config` for Linux: defaults, values and their source. |
 | [`firebase_app_check_ffi`](packages/firebase_app_check_ffi) | `firebase_app_check` for Linux: the debug provider, or a token the device supplies itself. |
-| [`firebase_database_ffi`](packages/firebase_database_ffi) | `firebase_database` for Linux: values, queries, child events, transactions, onDisconnect. |
+| [`firebase_database_ffi`](packages/firebase_database_ffi) | `firebase_database` for Linux: values, queries, child events, transactions, onDisconnect, an on-disk cache. |
 
 The eight `*_ffi` packages implement FlutterFire's `*_platform_interface`
 contracts and register themselves on Linux, so an app depends on the ordinary
@@ -87,12 +87,12 @@ backend without credentials:
 
 ```
 scripts/run_emulator_tests.sh          # the bindings
-scripts/run_facade_emulator_tests.sh   # firebase_auth and cloud_firestore
+scripts/run_facade_emulator_tests.sh   # each FlutterFire plugin, through its *_ffi package
 ```
 
 Storage reaches the emulator too, through `useStorageEmulator`: the façade
 suite above uploads, downloads, reads metadata and takes a download URL from
-it. What the emulator cannot answer for is a real bucket's behaviour — its
+it. What the emulator cannot answer for is a real bucket's behavior — its
 tokens, its rules, its quotas — so the live round trip is still there, run by
 hand with `FDB_LIVE_STORAGE=1`.
 

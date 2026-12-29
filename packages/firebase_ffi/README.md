@@ -74,8 +74,10 @@ so here than to have it found later: it has one usable provider, the debug one,
 plus whatever a custom provider supplies. App Attest, DeviceCheck and Play
 Integrity are stubs off iOS and Android.
 
-Every product this package binds can be pointed at an emulator, Storage
-included -- `Storage::UseEmulator` is stock in 13.12.0. Only App Check cannot;
+Every product this package binds can be pointed at an emulator: Storage through
+the SDK's `Storage::UseEmulator`, Realtime Database through
+`useDatabaseEmulator`, which takes the namespace from `?ns=` with SDK patch
+0025. Only App Check cannot;
 there is no App Check emulator, so its custom provider is tested against no
 backend at all.
 
@@ -237,6 +239,7 @@ Database.
 | --- | --- |
 | `initDatabase(...)`, `initAuth()` | create the shared `App`, then `Auth` |
 | `setString(path, value)`, `onValue(path)` | write, and subscribe as a `Stream<DbSnapshot>` |
+| `useDatabaseEmulator(host, port)`, `setPersistenceEnabled(on)`, `setPersistenceCacheSizeBytes(n)` | before the first database operation, and refused or ignored after, as on Android |
 | `readSnapshot(path, query:)`, `DbSnapshot.order` | a read that keeps the query's child order; the value is a map the SDK sorts by key |
 | `signInAnonymously()`, `signInWithCustomToken(token)` | both async; throw `AuthException` carrying the SDK's code and message |
 | `createUserWithEmailAndPassword(email, password)` | creates a password account and signs in as it |

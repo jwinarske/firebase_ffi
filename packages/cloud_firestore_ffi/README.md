@@ -34,6 +34,10 @@ page at a snapshot. `FieldPath.documentId` works in a `where` too — it is an
 enum rather than a `FieldPath`, and reaches the SDK as the protocol's own
 `__name__`.
 
+`FirebaseException.code` is the code the other platforms report, such as
+`not-found` or `permission-denied`; one the table does not name is `unknown`,
+with the SDK's number in the message.
+
 `Filter.or` and `Filter.and`, chained with AND as on the other platforms.
 Bundles and the named queries they carry, `snapshotsInSync`, the network calls,
 `waitForPendingWrites`, `terminate` and `clearPersistence`, which, as elsewhere,
