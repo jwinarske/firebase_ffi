@@ -3,7 +3,7 @@ description: >-
   The cloud_firestore implementation for desktop Linux, backed by the Firebase
   C++ SDK through firebase_ffi. Registers itself, so apps use cloud_firestore
   unchanged.
-version: 0.2.2
+version: 0.3.0
 repository: https://github.com/jwinarske/firebase_ffi
 issue_tracker: https://github.com/jwinarske/firebase_ffi/issues
 
