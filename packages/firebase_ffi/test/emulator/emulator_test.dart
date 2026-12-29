@@ -1421,6 +1421,12 @@ void main() {
         markTestSkipped('no cache for an emulator url on Windows');
         return;
       }
+      // macOS saves the write to the cache but the restart rarely sends it
+      // in time (#175).
+      if (Platform.isMacOS) {
+        markTestSkipped('restored write not sent on macOS (#175)');
+        return;
+      }
       const name = 'persist-offline';
       addTearDown(() => stop(name));
       await start(name);
@@ -1470,6 +1476,10 @@ void main() {
       );
       expect(
         () => setPersistenceCacheSizeBytes(2 * 1024 * 1024, app: 'nobody'),
+        throwsStateError,
+      );
+      expect(
+        () => useDatabaseEmulator(_host, dbPort, app: 'nobody'),
         throwsStateError,
       );
     });

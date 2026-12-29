@@ -29,6 +29,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -107,6 +108,15 @@ std::map<std::string, std::unique_ptr<DatabaseState>> g_databases;
 // case -- DatabaseInternal::initialized() is app_ != nullptr, so GetInstance
 // hands back an instance whose Repo could not finish setting up.
 std::set<std::string> g_with_database_url;
+// What an app asked of its Database before the first operation created it,
+// by the same key. Kept here rather than applied: creating the Database to
+// apply them would fix its url before useDatabaseEmulator could change it.
+struct DatabaseSettings {
+  std::string emulator_url;
+  std::optional<bool> persistence;
+  std::optional<uint64_t> cache_size_bytes;
+};
+std::map<std::string, DatabaseSettings> g_database_settings;
 std::mutex g_mutex;
 
 // What a write that was pending, and a listener, are told when their app is
@@ -776,6 +786,7 @@ FDB_EXPORT int64_t fdb_app_delete(const char* name) {
   delete app;
   std::lock_guard<std::mutex> lock(g_mutex);
   g_with_database_url.erase(name);
+  g_database_settings.erase(name);
   return 0;
 }
 
@@ -787,31 +798,45 @@ std::string AppKey(const char* app) { return app == nullptr ? "" : app; }
 // The app's Database, created on first use: the default app's for a null or
 // empty name. Null when there is no such app, it has no database url, or it
 // is being deleted. Caller holds g_mutex.
+// The app a Database would run on, or null when it has none: no such app, or
+// one given no database url. Refused for the second rather than a few frames
+// deeper: without a url the Repo has nothing to connect to, and the SDK still
+// answers GetInstance with an instance that accepts calls and never completes
+// them. Caller holds g_mutex.
+App* DatabaseAppFor(const std::string& key) {
+  App* on = g_app;
+  if (!key.empty()) {
+    const auto named = g_named_apps.find(key);
+    on = named == g_named_apps.end() ? nullptr : named->second;
+  }
+  if (on == nullptr || g_with_database_url.count(key) == 0) return nullptr;
+  return on;
+}
+
 DatabaseState* DatabaseFor(const char* app) {
   const std::string key = AppKey(app);
   const auto have = g_databases.find(key);
   if (have != g_databases.end()) {
     return have->second->closing ? nullptr : have->second.get();
   }
-  App* on = g_app;
-  if (!key.empty()) {
-    const auto named = g_named_apps.find(key);
-    on = named == g_named_apps.end() ? nullptr : named->second;
-  }
+  App* on = DatabaseAppFor(key);
   if (on == nullptr) return nullptr;
-  // Refused here rather than a few frames deeper: without a url the Repo has
-  // nothing to connect to, and the SDK still answers GetInstance with an
-  // instance that accepts calls and never completes them.
-  if (g_with_database_url.count(key) == 0) return nullptr;
+  const DatabaseSettings& settings = g_database_settings[key];
   firebase::InitResult init_result;
-  Database* database = Database::GetInstance(on, &init_result);
+  Database* database =
+      settings.emulator_url.empty()
+          ? Database::GetInstance(on, &init_result)
+          : Database::GetInstance(on, settings.emulator_url.c_str(),
+                                  &init_result);
   if (database == nullptr || init_result != firebase::kInitResultSuccess) {
     return nullptr;
   }
-  // Off until fdb_db_set_persistence_enabled turns it on. Before 14.2.0 the
-  // SDK never initialized the flag, so it is set here rather than left to the
-  // SDK's default.
-  database->set_persistence_enabled(false);
+  // Off unless the app turned it on. Before 14.2.0 the SDK never initialized
+  // the flag, so it is set here rather than left to the SDK's default.
+  database->set_persistence_enabled(settings.persistence.value_or(false));
+  if (settings.cache_size_bytes) {
+    database->set_persistence_cache_size_bytes(*settings.cache_size_bytes);
+  }
   auto state = std::make_unique<DatabaseState>();
   state->database = database;
   DatabaseState* made = state.get();
@@ -1240,21 +1265,65 @@ FDB_EXPORT int64_t fdb_db_go_online(const char* app) {
 // on the first operation, and ignores them after.  patches 0021-0023 make the
 // cache work: one directory per app, a fallback to none when leveldb will not
 // open it, and the size.
+// Before the Database exists, both are kept for DatabaseFor to apply.
 FDB_EXPORT int64_t fdb_db_set_persistence_enabled(const char* app,
                                                   int32_t enabled) {
   std::lock_guard<std::mutex> lock(g_mutex);
-  DatabaseState* db = DatabaseFor(app);
-  if (db == nullptr) return -1;
-  db->database->set_persistence_enabled(enabled != 0);
+  const std::string key = AppKey(app);
+  const auto have = g_databases.find(key);
+  if (have != g_databases.end()) {
+    if (have->second->closing) return -1;
+    have->second->database->set_persistence_enabled(enabled != 0);
+    return 0;
+  }
+  if (DatabaseAppFor(key) == nullptr) return -1;
+  g_database_settings[key].persistence = enabled != 0;
   return 0;
 }
 
 FDB_EXPORT int64_t fdb_db_set_persistence_cache_size(const char* app,
                                                      int64_t bytes) {
   std::lock_guard<std::mutex> lock(g_mutex);
-  DatabaseState* db = DatabaseFor(app);
-  if (db == nullptr) return -1;
-  db->database->set_persistence_cache_size_bytes(static_cast<uint64_t>(bytes));
+  const std::string key = AppKey(app);
+  const auto have = g_databases.find(key);
+  if (have != g_databases.end()) {
+    if (have->second->closing) return -1;
+    have->second->database->set_persistence_cache_size_bytes(
+        static_cast<uint64_t>(bytes));
+    return 0;
+  }
+  if (DatabaseAppFor(key) == nullptr) return -1;
+  g_database_settings[key].cache_size_bytes = static_cast<uint64_t>(bytes);
+  return 0;
+}
+
+// The emulator serves every database on one port and tells them apart by
+// ?ns=, the first label of the database's own host: <ns>.firebaseio.com,
+// <ns>.<region>.firebasedatabase.app. A url that already names one keeps it.
+FDB_EXPORT int64_t fdb_db_use_emulator(const char* app, const char* host,
+                                       int64_t port) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  const std::string key = AppKey(app);
+  if (host == nullptr || *host == '\0' || port <= 0 || port > 65535) return -2;
+  if (g_databases.count(key) != 0) return -3;
+  App* on = DatabaseAppFor(key);
+  if (on == nullptr) return -1;
+  const std::string url = on->options().database_url();
+  std::string ns;
+  const auto query = url.find("ns=");
+  if (query != std::string::npos) {
+    ns = url.substr(query + 3, url.find('&', query) - (query + 3));
+  } else {
+    const auto scheme = url.find("://");
+    const auto start = scheme == std::string::npos ? 0 : scheme + 3;
+    ns = url.substr(start, url.find_first_of(".:/", start) - start);
+  }
+  if (ns.empty()) return -2;
+  std::string h(host);
+  // An IPv6 literal needs its brackets in a url.
+  if (h.find(':') != std::string::npos && h.front() != '[') h = "[" + h + "]";
+  g_database_settings[key].emulator_url =
+      "http://" + h + ":" + std::to_string(port) + "/?ns=" + ns;
   return 0;
 }
 

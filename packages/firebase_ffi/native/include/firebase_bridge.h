@@ -256,6 +256,12 @@ FDB_EXPORT int64_t fdb_db_set_persistence_enabled(const char* app,
 FDB_EXPORT int64_t fdb_db_set_persistence_cache_size(const char* app,
                                                      int64_t bytes);
 
+/* Point the app's Database at a local emulator; before its first operation,
+ * which is when the SDK fixes the url. -1 when the app has no database, -2 for
+ * a bad host or port, -3 once the Database is in use. */
+FDB_EXPORT int64_t fdb_db_use_emulator(const char* app, const char* host,
+                                       int64_t port);
+
 FDB_EXPORT int64_t fdb_db_listen(const char* app, const char* path,
                                  int64_t port);
 

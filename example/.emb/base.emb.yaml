@@ -116,6 +116,7 @@ cross:
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0022-Keep-one-Database-cache-directory-per-app.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0023-Let-desktop-set-the-Database-cache-size.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0024-Restore-a-Database-cache-s-pending-writes-on-desktop.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0025-Take-the-Database-namespace-from-ns-in-the-url.patch
       defines:
         FIREBASE_CPP_INSTALL: 'ON'
         FIREBASE_USE_BORINGSSL: 'ON'
@@ -174,6 +175,7 @@ cross:
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0022-Keep-one-Database-cache-directory-per-app.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0023-Let-desktop-set-the-Database-cache-size.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0024-Restore-a-Database-cache-s-pending-writes-on-desktop.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0025-Take-the-Database-namespace-from-ns-in-the-url.patch
       defines:
         FIREBASE_CPP_INSTALL: 'ON'
         FIREBASE_USE_BORINGSSL: 'ON'
