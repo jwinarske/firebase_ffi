@@ -8,7 +8,7 @@ locks the directory, so the second app gets no cache (0021).
 The directory now carries the app name: <package_name>/<app>/<url>. An
 existing cache stays where it was, and the app starts a new one.
 
-Upstream: none yet.
+Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2029
 
 --- a/database/src/desktop/core/repo.cc	2026-12-28 09:37:45.150918881 -0800
 +++ b/database/src/desktop/core/repo.cc	2026-12-28 09:37:45.158432094 -0800

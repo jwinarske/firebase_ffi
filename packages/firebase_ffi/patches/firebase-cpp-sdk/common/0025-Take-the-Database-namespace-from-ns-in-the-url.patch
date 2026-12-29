@@ -12,7 +12,8 @@ ParseUrl now ends the hostname at '?' as well as '/', keeps the query
 out of the path, and takes a non-empty ns= from it over the hostname's
 first label. Urls with no query parse as before.
 
-Upstream: none yet.
+Upstream: https://github.com/firebase/firebase-cpp-sdk/pull/2033,
+for https://github.com/firebase/firebase-cpp-sdk/issues/2032
 
 --- a/database/src/desktop/util_desktop.cc	2026-12-28 23:16:55.586074857 -0800
 +++ b/database/src/desktop/util_desktop.cc	2026-12-28 23:17:11.786845807 -0800

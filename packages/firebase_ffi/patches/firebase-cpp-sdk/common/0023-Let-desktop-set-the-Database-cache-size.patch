@@ -11,7 +11,7 @@ set_persistence_enabled it takes effect only before the Repo exists.
 The public API is shaped for every platform; this implements desktop,
 and Android and iOS would forward to their native settings.
 
-Upstream: none yet. A feature request.
+Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2030 (feature request)
 
 --- a/database/src/common/database.cc	2026-12-28 09:36:26.745760220 -0800
 +++ b/database/src/common/database.cc	2026-12-28 09:37:45.165824116 -0800

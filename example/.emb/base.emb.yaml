@@ -86,8 +86,8 @@ cross:
     # sysroot and pays one full SDK build (~40 min) the first time.
     - pkg: firebase-cpp-sdk
       when: FIREBASE_WITH_FIRESTORE=OFF
-      min: "14.2.0"
-      url: https://github.com/firebase/firebase-cpp-sdk/archive/refs/tags/v14.2.0.tar.gz
+      min: "14.3.0"
+      url: https://github.com/firebase/firebase-cpp-sdk/archive/refs/tags/v14.3.0.tar.gz
       build: cmake
       static: true
       # In the package, not beside this manifest: they ship with firebase_ffi
@@ -95,20 +95,13 @@ cross:
       # against the manifest that declared them.
       patches:
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0001-Disable-unknown-compiler-options.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0002-leveldb-do-not-inherit-another-dependency-s-patch-fi.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0003-Build-this-SDK-and-its-dependencies-with-a-current-t.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0004-Add-install-rules-for-the-desktop-SDK.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0005-Recognize-arm-on-desktop-Linux.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0007-Drop-git-gc-from-the-boringssl-patch-step.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0008-Expose-Firestore-sum-and-average-on-desktop.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0009-Do-not-abandon-Repo-setup-over-a-persistence-cache.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0011-Wait-for-the-scheduler-before-destroying-a-UserSecur.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0012-Register-App-Check-s-token-functions-on-every-App.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0013-Back-off-between-Database-reconnect-attempts.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0014-Build-Firestore-s-dependencies-from-their-vendored-sources.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0015-Do-not-take-the-listeners-mutex-in-a-desktop-current.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0016-Release-the-Firestore-core-before-its-cleanup-notifi.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0017-Answer-a-token-request-with-no-user-instead-of-asser.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0018-Instantiate-Firestore-s-AppendBytes-for-a-Clang-buil.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0019-Recognize-riscv-on-desktop-Linux.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0020-external-let-leveldb-use-a-local-source-tree.patch
@@ -148,26 +141,19 @@ cross:
         FIREBASE_INCLUDE_FIRESTORE: 'OFF'
     - pkg: firebase-cpp-sdk
       when: FIREBASE_WITH_FIRESTORE=ON
-      min: "14.2.0"
-      url: https://github.com/firebase/firebase-cpp-sdk/archive/refs/tags/v14.2.0.tar.gz
+      min: "14.3.0"
+      url: https://github.com/firebase/firebase-cpp-sdk/archive/refs/tags/v14.3.0.tar.gz
       build: cmake
       static: true
       patches:
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0001-Disable-unknown-compiler-options.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0002-leveldb-do-not-inherit-another-dependency-s-patch-fi.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0003-Build-this-SDK-and-its-dependencies-with-a-current-t.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0004-Add-install-rules-for-the-desktop-SDK.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0005-Recognize-arm-on-desktop-Linux.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0007-Drop-git-gc-from-the-boringssl-patch-step.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0008-Expose-Firestore-sum-and-average-on-desktop.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0009-Do-not-abandon-Repo-setup-over-a-persistence-cache.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0011-Wait-for-the-scheduler-before-destroying-a-UserSecur.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0012-Register-App-Check-s-token-functions-on-every-App.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0013-Back-off-between-Database-reconnect-attempts.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0014-Build-Firestore-s-dependencies-from-their-vendored-sources.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0015-Do-not-take-the-listeners-mutex-in-a-desktop-current.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0016-Release-the-Firestore-core-before-its-cleanup-notifi.patch
-        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0017-Answer-a-token-request-with-no-user-instead-of-asser.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0018-Instantiate-Firestore-s-AppendBytes-for-a-Clang-buil.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0019-Recognize-riscv-on-desktop-Linux.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0020-external-let-leveldb-use-a-local-source-tree.patch

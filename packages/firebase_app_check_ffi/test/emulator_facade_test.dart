@@ -157,7 +157,7 @@ void main() {
   test('a named app\'s requests carry its own token', () async {
     // The SDK gives every App an AppCheck, but registered the functions the
     // other products ask for a token through on the first App only, so a
-    // named app's requests went out with none. Patch 0012.
+    // named app's requests went out with none. Fixed in 14.3.0.
     final second = await secondApp('second-app-check');
 
     final seen = await attestedOn(second);

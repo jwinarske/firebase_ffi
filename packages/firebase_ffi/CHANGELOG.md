@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- Firebase C++ SDK 14.3.0, from 14.2.0.  Drops SDK patches 0002, 0005,
+  0006, 0007, 0012, 0013, 0015 and 0017, which 14.3.0 has upstream.
+  linux/0019 refreshed for its `arm32` name.  The patches sent upstream
+  name their issue or PR.
+
 ### Added
 
 - Database `setPersistenceEnabled` and `setPersistenceCacheSizeBytes`, on

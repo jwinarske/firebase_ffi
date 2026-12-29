@@ -76,7 +76,7 @@ A `User` kept from before a sign-out fails these as `no-signed-in-user`.
 Two of these need SDK 14.1.0 or later to work against the Auth emulator: a
 token refresh, and linking a *password* credential. An earlier SDK sends both
 to production whatever `useAuthEmulator` said, where a token the emulator
-minted is refused. `firebase_ffi` builds 14.2.0. Neither is affected against a
+minted is refused. `firebase_ffi` builds 14.3.0. Neither is affected against a
 real project.
 
 A named app has its own Auth: `FirebaseAuth.instanceFor(app: second)` signs in
