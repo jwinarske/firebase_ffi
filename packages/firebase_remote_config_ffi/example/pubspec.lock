@@ -142,7 +142,7 @@ packages:
       path: "../../firebase_ffi"
       relative: true
     source: path
-    version: "0.2.1"
+    version: "0.2.4"
   firebase_remote_config:
     dependency: "direct main"
     description:
@@ -157,7 +157,7 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "0.2.0"
+    version: "0.2.1"
   firebase_remote_config_platform_interface:
     dependency: transitive
     description:
