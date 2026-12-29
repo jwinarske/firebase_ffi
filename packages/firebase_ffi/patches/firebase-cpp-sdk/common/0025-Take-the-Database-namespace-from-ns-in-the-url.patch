@@ -1,0 +1,118 @@
+From: Joel Winarske <joel.winarske@linux.com>
+Subject: [PATCH] Take the Database namespace from ?ns= in the url
+
+Desktop takes the namespace from the first label of the hostname and
+nothing else. The Realtime Database emulator serves every database on
+one host and port, and the other SDKs reach one with
+http://<host>:<port>?ns=<namespace>. On desktop that url either fails
+to parse, with no '/' before the '?', or connects as namespace "127" for
+127.0.0.1, so an app pointed at the emulator reads an empty database.
+
+ParseUrl now ends the hostname at '?' as well as '/', keeps the query
+out of the path, and takes a non-empty ns= from it over the hostname's
+first label. Urls with no query parse as before.
+
+Upstream: none yet.
+
+--- a/database/src/desktop/util_desktop.cc	2026-12-28 23:16:55.586074857 -0800
++++ b/database/src/desktop/util_desktop.cc	2026-12-28 23:17:11.786845807 -0800
+@@ -293,11 +293,11 @@
+     }
+   }
+ 
+-  // hostname_end is the index of the first '/' or the length of the hostname if
+-  // no '/' is found
+-  int hostname_end = url.find_first_of('/', hostname_start);
++  // hostname_end is the index of the first '/' or '?', or the length of the
++  // hostname if there is neither
++  int hostname_end = url.find_first_of("/?", hostname_start);
+   if (hostname_end == std::string::npos) {
+-    // Hostname does not end with '/'
++    // Hostname does not end with '/' or '?'
+     hostname_end = url.length();
+   }
+ 
+@@ -307,8 +307,17 @@
+ 
+   hostname = url.substr(hostname_start, hostname_end - hostname_start);
+ 
+-  if ((hostname_end + 1) < url.length()) {
+-    path = url.substr(hostname_end + 1, url.length() - hostname_end - 1);
++  // The query is not part of the path. The emulator serves every database on
++  // one host and names the one to use with ?ns=, as the other SDKs accept.
++  std::string rest = url.substr(hostname_end);
++  std::string query;
++  const size_t query_start = rest.find('?');
++  if (query_start != std::string::npos) {
++    query = rest.substr(query_start + 1);
++    rest.erase(query_start);
++  }
++  if (rest.length() > 1) {
++    path = rest.substr(1);
+   }
+ 
+   // Starting position of current segment, which is separated by '.'
+@@ -355,6 +364,19 @@
+     return kParseErrorEmptySegment;
+   }
+ 
++  // A namespace given as ?ns= wins over the first label of the hostname.
++  size_t param_start = 0;
++  while (param_start < query.length()) {
++    size_t param_end = query.find('&', param_start);
++    if (param_end == std::string::npos) param_end = query.length();
++    const std::string param =
++        query.substr(param_start, param_end - param_start);
++    if (param.compare(0, 3, "ns=") == 0 && param.length() > 3) {
++      ns = param.substr(3);
++    }
++    param_start = param_end + 1;
++  }
++
+   if (ns.empty()) {
+     return kParseErrorEmptyNamespace;
+   }
+--- a/database/tests/desktop/util_desktop_test.cc	2026-12-28 23:16:55.587843241 -0800
++++ b/database/tests/desktop/util_desktop_test.cc	2026-12-28 23:16:55.595489450 -0800
+@@ -1408,6 +1408,41 @@
+   }
+ }
+ 
++TEST(UtilDesktopTest, ParseUrlNamespaceFromQuery) {
++  {
++    ParseUrl parse_util;
++    EXPECT_EQ(parse_util.Parse("http://127.0.0.1:9000/?ns=test"),
++              ParseUrl::kParseOk);
++    EXPECT_EQ(parse_util.hostname, "127.0.0.1:9000");
++    EXPECT_EQ(parse_util.ns, "test");
++    EXPECT_FALSE(parse_util.secure);
++    EXPECT_EQ(parse_util.path, "");
++  }
++  {
++    ParseUrl parse_util;
++    EXPECT_EQ(parse_util.Parse("http://localhost:9000?ns=test-123"),
++              ParseUrl::kParseOk);
++    EXPECT_EQ(parse_util.hostname, "localhost:9000");
++    EXPECT_EQ(parse_util.ns, "test-123");
++    EXPECT_EQ(parse_util.path, "");
++  }
++  {
++    ParseUrl parse_util;
++    EXPECT_EQ(parse_util.Parse("http://localhost:9000/a/b?v=5&ns=test"),
++              ParseUrl::kParseOk);
++    EXPECT_EQ(parse_util.ns, "test");
++    EXPECT_EQ(parse_util.path, "a/b");
++  }
++  {
++    // An empty ns= leaves the namespace from the hostname.
++    ParseUrl parse_util;
++    EXPECT_EQ(parse_util.Parse("https://test.firebaseio.com/?ns="),
++              ParseUrl::kParseOk);
++    EXPECT_EQ(parse_util.ns, "test");
++    EXPECT_EQ(parse_util.path, "");
++  }
++}
++
+ TEST(UtilDesktopTest, CountChildren_Fundamental_Type) {
+   Variant simple_value = 10;
+   EXPECT_EQ(CountEffectiveChildren(simple_value), 0);

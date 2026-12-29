@@ -37,25 +37,17 @@ class FirebaseDatabaseFfi extends DatabasePlatform {
     DatabasePlatform.instance = FirebaseDatabaseFfi();
   }
 
-  // The binding holds one Database per app, created from the app's options,
-  // so the URL is remembered rather than re-applied.
-  static String? _emulatorUrl;
-
   @override
   DatabasePlatform delegateFor({FirebaseApp? app, String? databaseURL}) =>
-      FirebaseDatabaseFfi(app: app, databaseURL: databaseURL ?? _emulatorUrl);
+      FirebaseDatabaseFfi(app: app, databaseURL: databaseURL);
 
   @override
   DatabaseReferencePlatform ref([String? path]) =>
       FfiDatabaseReference(this, _segments(path ?? '/'));
 
   @override
-  void useDatabaseEmulator(String host, int port) {
-    // firebase_core builds the app before this is called, and the binding
-    // takes the database URL when it creates the app. Recorded here so a
-    // delegate carries it; initDatabase is what actually applies it.
-    _emulatorUrl = 'http://$host:$port';
-  }
+  void useDatabaseEmulator(String host, int port) =>
+      fdb.useDatabaseEmulator(host, port, app: _appOf(this));
 
   @override
   Future<void> goOnline() async => fdb.goOnline(app: _appOf(this));

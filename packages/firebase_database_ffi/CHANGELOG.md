@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- `useDatabaseEmulator` did nothing: the binding's Database kept the app's
+  url, so an app that named a production url and then the emulator, as
+  the FlutterFire examples do, waited on a server that never answered.
+
 ### Added
 
 - `setPersistenceEnabled` and `setPersistenceCacheSizeBytes`, which threw.

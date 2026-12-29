@@ -352,4 +352,40 @@ void main() {
     // The default app's Database is untouched.
     await FirebaseDatabase.instance.ref(ref.path).remove();
   });
+
+  test('useDatabaseEmulator reaches the database the url names', () async {
+    // What a FlutterFire example does: a production url, then the emulator.
+    // The emulator tells databases apart by namespace, the url's first label.
+    final named = await Firebase.initializeApp(
+      name: 'via-emulator',
+      options: const FirebaseOptions(
+        apiKey: 'emulator-does-not-check-this',
+        appId: '1:1:android:1',
+        messagingSenderId: '1',
+        projectId: _projectId,
+        databaseURL: 'https://$_projectId-default-rtdb.firebaseio.com',
+      ),
+    );
+    addTearDown(named.delete);
+    final auth = FirebaseAuth.instanceFor(app: named);
+    await auth.useAuthEmulator(host, authPort);
+    await auth.signInAnonymously();
+    final database = FirebaseDatabase.instanceFor(app: named)
+      ..setPersistenceEnabled(false)
+      ..useDatabaseEmulator(host, dbPort);
+
+    final path = '${probe()}_emulator';
+    await FirebaseDatabase.instance.ref(path).set({'from': 'default'});
+    addTearDown(() => FirebaseDatabase.instance.ref(path).remove());
+    final seen = await database
+        .ref(path)
+        .limitToFirst(5)
+        .onValue
+        .first
+        .timeout(const Duration(seconds: 15));
+    expect(seen.snapshot.value, {'from': 'default'});
+
+    // The url is fixed once the Database is in use.
+    expect(() => database.useDatabaseEmulator(host, dbPort), throwsStateError);
+  });
 }

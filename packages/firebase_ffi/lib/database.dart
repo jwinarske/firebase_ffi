@@ -667,6 +667,26 @@ void setPersistenceEnabled(bool enabled, {String? app}) {
   }
 }
 
+/// Points the app's Database at a local emulator, before its first
+/// operation: the SDK fixes the url then. The emulator tells databases apart
+/// by namespace, taken from the app's database url.
+void useDatabaseEmulator(String host, int port, {String? app}) {
+  final h = host.toNativeUtf8();
+  try {
+    final rc = _onApp(app, (a) => fdbDbUseEmulator(a, h.cast(), port));
+    if (rc == -1) throw _noDatabase('useDatabaseEmulator', app);
+    if (rc != 0) {
+      throw StateError(
+        rc == -3
+            ? 'useDatabaseEmulator after the first database operation'
+            : 'useDatabaseEmulator($host, $port) was refused ($rc)',
+      );
+    }
+  } finally {
+    calloc.free(h);
+  }
+}
+
 /// The smallest and largest cache sizes [setPersistenceCacheSizeBytes]
 /// accepts, the bounds Android enforces.
 const int minPersistenceCacheSizeBytes = 1024 * 1024;

@@ -801,6 +801,11 @@ external int fdbDbSetPersistenceEnabled(Pointer<Char> app, int enabled);
 external int fdbDbSetPersistenceCacheSize(Pointer<Char> app, int bytes);
 
 @Native<Int64 Function(Pointer<Char>, Pointer<Char>, Int64)>(
+  symbol: 'fdb_db_use_emulator',
+)
+external int fdbDbUseEmulator(Pointer<Char> app, Pointer<Char> host, int port);
+
+@Native<Int64 Function(Pointer<Char>, Pointer<Char>, Int64)>(
   symbol: 'fdb_db_txn_run',
 )
 external int fdbDbTxnRun(Pointer<Char> app, Pointer<Char> path, int port);

@@ -1472,6 +1472,10 @@ void main() {
         () => setPersistenceCacheSizeBytes(2 * 1024 * 1024, app: 'nobody'),
         throwsStateError,
       );
+      expect(
+        () => useDatabaseEmulator(_host, dbPort, app: 'nobody'),
+        throwsStateError,
+      );
     });
   });
 

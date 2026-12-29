@@ -6,6 +6,11 @@
 
 - Database `setPersistenceEnabled` and `setPersistenceCacheSizeBytes`, on
   new ABI calls.  Off by default, as before.
+- Database `useDatabaseEmulator`, on a new ABI call.  Persistence settings
+  made before the first operation are kept until it, so they no longer fix
+  the url first.
+- SDK patch 0025: the Database namespace comes from `?ns=` in the url,
+  which is how the emulator tells databases apart.
 - SDK patches 0021-0024: a cache leveldb will not open falls back to none
   instead of crashing on the first write, each app gets its own cache
   directory, `Database::set_persistence_cache_size_bytes` sets the size
