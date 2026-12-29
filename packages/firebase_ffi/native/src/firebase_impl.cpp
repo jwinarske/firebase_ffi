@@ -808,11 +808,9 @@ DatabaseState* DatabaseFor(const char* app) {
   if (database == nullptr || init_result != firebase::kInitResultSuccess) {
     return nullptr;
   }
-  // No Database keeps a disk cache. Before 14.2.0 the SDK never initialized
-  // the flag, so it is set here rather than left to the SDK's default. Off for
-  // every app: the SDK puts the cache in a directory named for the host
-  // alone, so a second Database on one host cannot open it, and the SDK goes
-  // on to dereference the cache it does not have on the first write.
+  // Off until fdb_db_set_persistence_enabled turns it on. Before 14.2.0 the
+  // SDK never initialized the flag, so it is set here rather than left to the
+  // SDK's default.
   database->set_persistence_enabled(false);
   auto state = std::make_unique<DatabaseState>();
   state->database = database;
@@ -1235,6 +1233,28 @@ FDB_EXPORT int64_t fdb_db_go_online(const char* app) {
   DatabaseState* db = DatabaseFor(app);
   if (db == nullptr) return -1;
   db->database->GoOnline();
+  return 0;
+}
+
+// The SDK applies both only while the Database has no Repo, which it creates
+// on the first operation, and ignores them after.  patches 0021-0023 make the
+// cache work: one directory per app, a fallback to none when leveldb will not
+// open it, and the size.
+FDB_EXPORT int64_t fdb_db_set_persistence_enabled(const char* app,
+                                                  int32_t enabled) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  DatabaseState* db = DatabaseFor(app);
+  if (db == nullptr) return -1;
+  db->database->set_persistence_enabled(enabled != 0);
+  return 0;
+}
+
+FDB_EXPORT int64_t fdb_db_set_persistence_cache_size(const char* app,
+                                                     int64_t bytes) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  DatabaseState* db = DatabaseFor(app);
+  if (db == nullptr) return -1;
+  db->database->set_persistence_cache_size_bytes(static_cast<uint64_t>(bytes));
   return 0;
 }
 

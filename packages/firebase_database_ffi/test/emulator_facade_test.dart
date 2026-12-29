@@ -66,6 +66,19 @@ void main() {
 
   String probe() => 'probe/f${DateTime.now().microsecondsSinceEpoch}';
 
+  test('persistence calls the example makes are accepted', () async {
+    // The FlutterFire example's order: after the instance is in use, so the
+    // SDK ignores both, as Android does. The cache itself is covered in
+    // firebase_ffi's emulator tests.
+    final db = FirebaseDatabase.instance;
+    await db.ref(probe()).set(1);
+    db.setPersistenceEnabled(true);
+    db.setPersistenceCacheSizeBytes(10000000);
+    final ref = db.ref(probe());
+    await ref.set('still works');
+    expect((await ref.get()).value, 'still works');
+  });
+
   test('a value round trips through firebase_database', () async {
     final ref = FirebaseDatabase.instance.ref(probe());
     await ref.set({'text': 'hello', 'n': 42, 'ratio': 1.5});

@@ -112,6 +112,10 @@ cross:
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0018-Instantiate-Firestore-s-AppendBytes-for-a-Clang-buil.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0019-Recognize-riscv-on-desktop-Linux.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0020-external-let-leveldb-use-a-local-source-tree.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0021-Fall-back-to-no-Database-cache-when-leveldb-will-not-.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0022-Keep-one-Database-cache-directory-per-app.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0023-Let-desktop-set-the-Database-cache-size.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0024-Restore-a-Database-cache-s-pending-writes-on-desktop.patch
       defines:
         FIREBASE_CPP_INSTALL: 'ON'
         FIREBASE_USE_BORINGSSL: 'ON'
@@ -166,6 +170,10 @@ cross:
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0018-Instantiate-Firestore-s-AppendBytes-for-a-Clang-buil.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/linux/0019-Recognize-riscv-on-desktop-Linux.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0020-external-let-leveldb-use-a-local-source-tree.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0021-Fall-back-to-no-Database-cache-when-leveldb-will-not-.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0022-Keep-one-Database-cache-directory-per-app.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0023-Let-desktop-set-the-Database-cache-size.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0024-Restore-a-Database-cache-s-pending-writes-on-desktop.patch
       defines:
         FIREBASE_CPP_INSTALL: 'ON'
         FIREBASE_USE_BORINGSSL: 'ON'

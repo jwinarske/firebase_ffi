@@ -248,6 +248,14 @@ FDB_EXPORT int64_t fdb_db_txn_apply(int64_t txn_id, const uint8_t* cbor,
 FDB_EXPORT int64_t fdb_db_go_offline(const char* app);
 FDB_EXPORT int64_t fdb_db_go_online(const char* app);
 
+/* The on-disk cache, and its size in bytes. Both take effect only before the
+ * app's first database operation, and are ignored after it, as on Android.
+ * -1 when the app has no database. */
+FDB_EXPORT int64_t fdb_db_set_persistence_enabled(const char* app,
+                                                  int32_t enabled);
+FDB_EXPORT int64_t fdb_db_set_persistence_cache_size(const char* app,
+                                                     int64_t bytes);
+
 FDB_EXPORT int64_t fdb_db_listen(const char* app, const char* path,
                                  int64_t port);
 

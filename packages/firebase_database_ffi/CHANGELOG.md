@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `setPersistenceEnabled` and `setPersistenceCacheSizeBytes`, which threw.
+  The desktop SDK's leveldb cache, one per app and database url, taking
+  effect before the first operation and ignored after, as on Android.  Cache
+  sizes below 1 MiB or above 100 MiB throw a `RangeError`.  Writes still
+  pending when the app stops are sent the next time it starts.
+
 ## 0.2.1
 
 ### Changed

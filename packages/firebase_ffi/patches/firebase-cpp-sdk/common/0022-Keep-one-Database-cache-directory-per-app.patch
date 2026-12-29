@@ -1,0 +1,27 @@
+From: Joel Winarske <joel.winarske@linux.com>
+Subject: [PATCH] Keep one Database cache directory per app
+
+The on-disk cache goes in <package_name>/<url>. Two apps in one process
+with the same package name on the same database share it, and leveldb
+locks the directory, so the second app gets no cache (0021).
+
+The directory now carries the app name: <package_name>/<app>/<url>. An
+existing cache stays where it was, and the app starts a new one.
+
+Upstream: none yet.
+
+--- a/database/src/desktop/core/repo.cc	2026-12-28 09:37:45.150918881 -0800
++++ b/database/src/desktop/core/repo.cc	2026-12-28 09:37:45.158432094 -0800
+@@ -493,8 +493,12 @@
+         auto start = url_.find("//") + strlen("//");
+         std::string url_domain = url_.substr(start);
+ 
++        // One directory per app as well as per url: leveldb locks the
++        // directory, so two apps on one database could not both open it.
+         database_path += package_name;
+         database_path += "/";
++        database_path += database_->GetApp()->name();
++        database_path += "/";
+         database_path += url_domain;
+ 
+         std::string app_data_path_error;

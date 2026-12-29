@@ -45,17 +45,15 @@ void main() {
     );
   });
 
-  test('persistence names itself rather than pretending', () {
-    // There is no on-disk cache on desktop. Accepting the call silently would
-    // let an app believe its data survives a restart.
+  test('a cache size Android would refuse is refused', () {
+    // Checked before the SDK is reached. The cache itself is covered against
+    // the emulator.
     final db = FirebaseDatabaseFfi();
-    expect(() => db.setPersistenceEnabled(true), throwsUnimplementedError);
+    expect(() => db.setPersistenceCacheSizeBytes(512 * 1024), throwsRangeError);
     expect(
-      () => db.setPersistenceCacheSizeBytes(1 << 20),
-      throwsUnimplementedError,
+      () => db.setPersistenceCacheSizeBytes(101 * 1024 * 1024),
+      throwsRangeError,
     );
-    // Asking for what is already true is not an error.
-    expect(() => db.setPersistenceEnabled(false), returnsNormally);
   });
 
   test('logging is accepted rather than throwing', () {

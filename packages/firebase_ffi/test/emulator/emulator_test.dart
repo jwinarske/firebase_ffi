@@ -1320,6 +1320,161 @@ void main() {
     });
   });
 
+  group('database persistence', () {
+    // A named app per test, set up before its first database operation: the
+    // SDK applies persistence only then.
+    Future<void> start(String name) async {
+      initNamedApp(
+        name: name,
+        appId: '1:1:android:1',
+        apiKey: 'emulator-does-not-check-this',
+        projectId: _projectId,
+        databaseUrl: _databaseUrl(dbPort),
+      );
+      setPersistenceEnabled(true, app: name);
+      setPersistenceCacheSizeBytes(2 * 1024 * 1024, app: name);
+      initAuth(app: name);
+      useAuthEmulator(_host, authPort, app: name);
+      await authStateChanges(app: name).first;
+      await signInAnonymously(app: name);
+    }
+
+    void stop(String name) {
+      try {
+        signOut(app: name);
+        deleteNamedApp(name);
+      } on StateError {
+        // The test deleted it.
+      }
+    }
+
+    String probe(String tag) =>
+        'probe/persist_${DateTime.now().microsecondsSinceEpoch}_$tag';
+
+    // The leveldb directories under the SDK's data directory, by app name.
+    List<String> caches(String app) {
+      final data = Platform.environment['XDG_DATA_HOME'];
+      if (data == null) return const [];
+      return Directory(data)
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where(
+            (f) =>
+                f.path.endsWith('/CURRENT') && f.path.split('/').contains(app),
+          )
+          .map((f) => f.parent.path)
+          .toList();
+    }
+
+    // What the SDK keeps for an app, for a failure to show: Linux writes
+    // under XDG_DATA_HOME, macOS under Application Support.
+    String cacheFiles(String app) {
+      final home = Platform.environment['HOME'];
+      final root = Platform.isMacOS && home != null
+          ? '$home/Library/Application Support'
+          : Platform.environment['XDG_DATA_HOME'];
+      if (root == null || !Directory(root).existsSync()) return 'no $root';
+      try {
+        final files = Directory(root)
+            .listSync(recursive: true, followLinks: false)
+            .whereType<File>()
+            .where((f) => f.path.split('/').contains(app))
+            .map((f) => '${f.path} ${f.lengthSync()}')
+            .toList();
+        return files.isEmpty
+            ? 'nothing for $app under $root'
+            : files.join('\n');
+      } on FileSystemException catch (e) {
+        return 'listing $root: $e';
+      }
+    }
+
+    setUp(() async => signInAnonymously());
+
+    test('each app keeps its own cache on one database', () async {
+      // Only Linux puts it under XDG_DATA_HOME; macOS uses Application
+      // Support and Windows LOCALAPPDATA, which are not this run's.
+      if (!Platform.isLinux || Platform.environment['XDG_DATA_HOME'] == null) {
+        markTestSkipped('the cache is not under this run\'s XDG_DATA_HOME');
+        return;
+      }
+      const a = 'persist-a', b = 'persist-b';
+      addTearDown(() => stop(a));
+      addTearDown(() => stop(b));
+      await start(a);
+      await start(b);
+      final path = probe('two');
+      await setValue('$path/a', 1, app: a);
+      await setValue('$path/b', 2, app: b);
+      expect(await readValue(path), {'a': 1, 'b': 2});
+
+      expect(caches(a), hasLength(1));
+      expect(caches(b), hasLength(1));
+      expect(caches(a).single, isNot(caches(b).single));
+      await removeValue(path);
+    });
+
+    test('a write made offline survives deleting the app', () async {
+      // The emulator url puts ':' and '?' in the cache path, which NTFS
+      // refuses, so on Windows the app runs with no cache (#1981).
+      if (Platform.isWindows) {
+        markTestSkipped('no cache for an emulator url on Windows');
+        return;
+      }
+      const name = 'persist-offline';
+      addTearDown(() => stop(name));
+      await start(name);
+      final path = probe('offline');
+      // Connected first, so the Repo is up and the cache open.
+      await setValue('$path/seen', true, app: name);
+
+      // The write is saved to the cache when the SDK applies it locally, on
+      // its own thread.  Wait for the local event, or deleting the app can
+      // beat it there.
+      final applied = Completer<void>();
+      final sub = onValue('$path/n', app: name).listen((s) {
+        if (s.value == 7 && !applied.isCompleted) applied.complete();
+      }, onError: (Object _) {});
+      goOffline(app: name);
+      final lost = setValue(
+        '$path/n',
+        7,
+        app: name,
+      ).then((_) => 'answered', onError: (Object e) => 'failed');
+      await applied.future.timeout(const Duration(seconds: 10));
+      await sub.cancel();
+      deleteNamedApp(name);
+      await lost.timeout(const Duration(seconds: 10));
+      expect(await readValue('$path/n'), isNull);
+
+      // The same app again: its cache still holds the write, and sends it.
+      await start(name);
+      goOnline(app: name);
+      final deadline = DateTime.now().add(const Duration(seconds: 20));
+      while (await readValue('$path/n') != 7) {
+        if (DateTime.now().isAfter(deadline)) {
+          fail(
+            'timed out waiting for the cached write to reach the server\n'
+            '${cacheFiles(name)}',
+          );
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      await removeValue(path);
+    });
+
+    test('settings for an app with no database are refused', () {
+      expect(
+        () => setPersistenceEnabled(true, app: 'nobody'),
+        throwsStateError,
+      );
+      expect(
+        () => setPersistenceCacheSizeBytes(2 * 1024 * 1024, app: 'nobody'),
+        throwsStateError,
+      );
+    });
+  });
+
   group('storage', skip: hasStorage ? null : 'Storage not bound', () {
     // The rules require an authenticated caller, so a binding that loses the
     // credential fails here rather than passing against an open emulator.
