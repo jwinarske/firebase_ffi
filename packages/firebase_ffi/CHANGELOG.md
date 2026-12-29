@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The package description names macOS and Windows, which it already ran
+  on, and the platform table lists riscv64.
+
+### Removed
+
+- `patches/boringssl/0001`.  SDK 14.3.0 pins a BoringSSL that builds from
+  pregenerated sources, so there is no `err_data_generate.go` to run, and
+  the patch no longer applies.
+
 ## 0.2.4
 
 ### Changed

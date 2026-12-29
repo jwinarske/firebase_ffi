@@ -40,7 +40,7 @@ fail. The directory is read only under `if (persistence_enabled_)`, which is
 off here, so the abandoned setup was over a path nothing used. Common rather
 than windows-only: the null member is reachable on any platform through the
 same block's other two returns. Reported upstream as
-firebase/firebase-cpp-sdk#1981.
+firebase/firebase-cpp-sdk#1981, with the fix in #2034.
 
 `common/0011` makes `~UserSecureManager` wait for the scheduler. Every manager
 shares one, and a task keeps a future handle into its manager until the
@@ -106,18 +106,18 @@ Dropped at 14.3.0, which has each upstream: `common/0002` (#1978),
 `common/0015` (#1972), `common/0017` (#1974), and `linux/0005` (arm) and
 `macos/0006` (`HOME` for sub-builds).
 
-Two patches are for the SDK's pinned dependencies rather than the SDK, and
-sit beside this directory.  Nothing here applies them: the SDK fetches the
+One patch is for an SDK pinned dependency rather than the SDK, and sits
+beside this directory.  Nothing here applies it: the SDK fetches the
 dependencies during its own build, so a consumer that supplies their sources
 patches them.  meta-flutter's recipe does.
 
-- `../boringssl/0001` runs `err_data_generate.go` with `GO111MODULE=off`.
-  `go run` resolves BoringSSL's go.mod first, which reaches the module proxy
-  for test tooling this file does not use, so an offline build fails.
 - `../zlib/0001` backports zlib's `_TIME_BITS` fix from v1.3 to the pinned
   v1.2.11.  A 32-bit build with 64-bit `time_t` (`_TIME_BITS=64`, as
   oe-core sets for 32-bit arm) fails in `gzguts.h` without it.
   firebase/firebase-cpp-sdk#2024 proposes moving the pin to 1.3.1.
+
+`../boringssl/0001`, which generated `err_data.c` without Go module mode, went
+at 14.3.0: its BoringSSL pin builds from pregenerated sources and runs no Go.
 
 Patches are applied **sorted by filename across both directories**, not
 directory by directory. The numbering is a dependency order — each patch's
