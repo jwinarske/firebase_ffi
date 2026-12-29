@@ -13,9 +13,11 @@ and Android and iOS would forward to their native settings.
 
 Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2030 (feature request)
 
---- a/database/src/common/database.cc	2026-12-28 09:36:26.745760220 -0800
-+++ b/database/src/common/database.cc	2026-12-28 09:37:45.165824116 -0800
-@@ -202,6 +202,14 @@
+diff --git a/database/src/common/database.cc b/database/src/common/database.cc
+index a11299ee..4d81bbec 100644
+--- a/database/src/common/database.cc
++++ b/database/src/common/database.cc
+@@ -219,6 +219,14 @@ void Database::set_persistence_enabled(bool enabled) {
    if (internal_) internal_->SetPersistenceEnabled(enabled);
  }
  
@@ -30,9 +32,11 @@ Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2030 (feature requ
  void Database::set_log_level(LogLevel log_level) {
    if (internal_) internal_->set_log_level(log_level);
  }
---- a/database/src/desktop/core/repo.cc	2026-12-28 09:37:45.158432094 -0800
-+++ b/database/src/desktop/core/repo.cc	2026-12-28 09:37:45.165750366 -0800
-@@ -444,9 +444,7 @@
+diff --git a/database/src/desktop/core/repo.cc b/database/src/desktop/core/repo.cc
+index 6db19be4..db0269c1 100644
+--- a/database/src/desktop/core/repo.cc
++++ b/database/src/desktop/core/repo.cc
+@@ -448,9 +448,7 @@ void Repo::AckWriteAndRerunTransactions(WriteId write_id, const Path& path,
  // Null when the cache cannot be opened, which includes one another process
  // holds open: leveldb takes a lock on the directory.
  static std::unique_ptr<PersistenceManagerInterface> CreatePersistenceManager(
@@ -43,7 +47,7 @@ Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2030 (feature requ
    auto persistence_storage_engine =
        std::make_unique<LevelDbPersistenceStorageEngine>(logger);
  
-@@ -457,7 +455,7 @@
+@@ -461,7 +459,7 @@ static std::unique_ptr<PersistenceManagerInterface> CreatePersistenceManager(
    auto tracked_query_manager = std::make_unique<TrackedQueryManager>(
        persistence_storage_engine.get(), logger);
  
@@ -52,7 +56,7 @@ Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2030 (feature requ
  
    return std::make_unique<PersistenceManager>(
        std::move(persistence_storage_engine), std::move(tracked_query_manager),
-@@ -523,8 +521,9 @@
+@@ -527,8 +525,9 @@ void Repo::DeferredInitialization() {
      // leave server_sync_tree_ null for every later call to dereference.
      std::unique_ptr<PersistenceManagerInterface> persistence_manager;
      if (persistence_enabled_ && !app_data_path.empty()) {
@@ -64,9 +68,11 @@ Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2030 (feature requ
      }
      // Includes a cache that would not open: the SyncTree dereferences its
      // persistence manager on every write.
---- a/database/src/desktop/database_desktop.cc	2026-12-28 09:36:26.744048309 -0800
-+++ b/database/src/desktop/database_desktop.cc	2026-12-28 09:37:45.165809047 -0800
-@@ -187,6 +187,13 @@
+diff --git a/database/src/desktop/database_desktop.cc b/database/src/desktop/database_desktop.cc
+index 24c0006b..5a8cc351 100644
+--- a/database/src/desktop/database_desktop.cc
++++ b/database/src/desktop/database_desktop.cc
+@@ -267,6 +267,13 @@ void DatabaseInternal::SetPersistenceEnabled(bool enabled) {
    }
  }
  
@@ -80,11 +86,13 @@ Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2030 (feature requ
  void DatabaseInternal::set_log_level(LogLevel log_level) {
    logger_.SetLogLevel(log_level);
  }
---- a/database/src/desktop/database_desktop.h	2026-12-28 09:36:26.742295940 -0800
-+++ b/database/src/desktop/database_desktop.h	2026-12-28 09:37:45.165793508 -0800
-@@ -94,6 +94,13 @@
+diff --git a/database/src/desktop/database_desktop.h b/database/src/desktop/database_desktop.h
+index 754ae17a..e3ed1bb3 100644
+--- a/database/src/desktop/database_desktop.h
++++ b/database/src/desktop/database_desktop.h
+@@ -96,6 +96,13 @@ class DatabaseInternal {
  
-   void SetPersistenceEnabled(bool enabled);
+   bool persistence_enabled() const { return persistence_enabled_; }
  
 +  // The on-disk cache's size. Like SetPersistenceEnabled, it takes effect only
 +  // before the first operation.
@@ -96,7 +104,7 @@ Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2030 (feature requ
    // Set the logging verbosity.
    void set_log_level(LogLevel log_level);
  
-@@ -178,6 +185,7 @@
+@@ -180,6 +187,7 @@ class DatabaseInternal {
    std::string constructor_url_;
  
    bool persistence_enabled_ = false;
@@ -104,9 +112,11 @@ Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2030 (feature requ
  
    // The logger for this instance of the database.
    Logger logger_;
---- a/database/src/include/firebase/database.h	2026-12-28 09:36:26.747428318 -0800
-+++ b/database/src/include/firebase/database.h	2026-12-28 09:37:45.165839495 -0800
-@@ -163,6 +163,15 @@
+diff --git a/database/src/include/firebase/database.h b/database/src/include/firebase/database.h
+index db6db1d2..d5875122 100644
+--- a/database/src/include/firebase/database.h
++++ b/database/src/include/firebase/database.h
+@@ -163,6 +163,15 @@ class Database {
    /// (disk) storage, or false to discard pending writes when the app exists.
    void set_persistence_enabled(bool enabled);
  
