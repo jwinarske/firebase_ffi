@@ -12,9 +12,7 @@ second app in one process with the same package name and url (0022).
 It now returns null, and Repo keeps no cache, as 0009 does for a
 directory that cannot be placed. The error above it says why.
 
-Upstream: none yet. A sibling of
-https://github.com/firebase/firebase-cpp-sdk/issues/1981, same null
-member, different cause.
+Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2028
 
 --- a/database/src/desktop/core/repo.cc	2026-12-28 09:36:26.740397334 -0800
 +++ b/database/src/desktop/core/repo.cc	2026-12-28 09:37:45.150918881 -0800

@@ -17,7 +17,7 @@ string, so they are sorted by id first.
 A restored write has no future to complete: whoever asked for it was in
 the earlier run.
 
-Upstream: none yet.
+Upstream: https://github.com/firebase/firebase-cpp-sdk/issues/2031
 
 --- a/database/src/desktop/core/repo.cc	2026-12-28 09:43:50.071042998 -0800
 +++ b/database/src/desktop/core/repo.cc	2026-12-28 09:43:55.622937697 -0800

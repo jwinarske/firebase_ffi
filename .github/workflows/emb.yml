@@ -110,7 +110,7 @@ jobs:
           python3 -m venv "$HOME/fb-venv"
           curl -fsSL --retry 5 --retry-all-errors \
             -o /tmp/pip_requirements.txt \
-            https://raw.githubusercontent.com/firebase/firebase-cpp-sdk/v14.2.0/external/pip_requirements.txt
+            https://raw.githubusercontent.com/firebase/firebase-cpp-sdk/v14.3.0/external/pip_requirements.txt
           "$HOME/fb-venv/bin/pip" install -q -r /tmp/pip_requirements.txt
           echo "$HOME/fb-venv/bin" >> "$GITHUB_PATH"
 
@@ -155,7 +155,7 @@ jobs:
           # none, and a restored key is never saved again, so v4 would rebuild
           # on every run and drop the stamp each time.
           key: >-
-            emb-overlay-v5-${{ matrix.firestore }}-14.2.0-${{
+            emb-overlay-v5-${{ matrix.firestore }}-14.3.0-${{
               hashFiles('firebase_ffi/example/.emb/base.emb.yaml',
                         'firebase_ffi/packages/firebase_ffi/patches/firebase-cpp-sdk/common/*.patch',
                         'firebase_ffi/packages/firebase_ffi/patches/firebase-cpp-sdk/linux/*.patch') }}
@@ -303,7 +303,7 @@ jobs:
           python3 -m venv "$HOME/fb-venv"
           curl -fsSL --retry 5 --retry-all-errors \
             -o /tmp/pip_requirements.txt \
-            https://raw.githubusercontent.com/firebase/firebase-cpp-sdk/v14.2.0/external/pip_requirements.txt
+            https://raw.githubusercontent.com/firebase/firebase-cpp-sdk/v14.3.0/external/pip_requirements.txt
           "$HOME/fb-venv/bin/pip" install -q -r /tmp/pip_requirements.txt
           echo "$HOME/fb-venv/bin" >> "$GITHUB_PATH"
 
@@ -314,7 +314,7 @@ jobs:
         with:
           path: ${{ env.EMB_WS }}/.config/flutter_workspace/overlay-x86_64-flatpak-linux-gnu
           key: >-
-            emb-flatpak-sdk-overlay-v1-ON-14.2.0-${{
+            emb-flatpak-sdk-overlay-v1-ON-14.3.0-${{
               hashFiles('firebase_ffi/example/.emb/base.emb.yaml',
                         'firebase_ffi/packages/firebase_ffi/patches/firebase-cpp-sdk/common/*.patch',
                         'firebase_ffi/packages/firebase_ffi/patches/firebase-cpp-sdk/linux/*.patch') }}
