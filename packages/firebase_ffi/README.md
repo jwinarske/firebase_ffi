@@ -383,6 +383,7 @@ above is a guess about someone else's layout.
 | --- | --- |
 | Linux x86-64 | tested, host and `emb --target local` |
 | Linux aarch64 | tested on a Raspberry Pi 5, cross-built with emb |
+| Linux riscv64 | builds (SDK patch `linux/0019`); not tested on hardware |
 | macOS 15+ (Apple silicon) | tested in CI: SDK built and linked, binding suite against the emulators |
 | Windows (x64, MSVC) | tested in CI: SDK built and linked, binding suite against the emulators |
 | Android, iOS, web | unsupported — use the official FlutterFire plugins |

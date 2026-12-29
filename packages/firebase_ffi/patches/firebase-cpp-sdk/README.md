@@ -40,7 +40,7 @@ fail. The directory is read only under `if (persistence_enabled_)`, which is
 off here, so the abandoned setup was over a path nothing used. Common rather
 than windows-only: the null member is reachable on any platform through the
 same block's other two returns. Reported upstream as
-firebase/firebase-cpp-sdk#1981.
+firebase/firebase-cpp-sdk#1981, with the fix in #2034.
 
 `common/0011` makes `~UserSecureManager` wait for the scheduler. Every manager
 shares one, and a task keeps a future handle into its manager until the
