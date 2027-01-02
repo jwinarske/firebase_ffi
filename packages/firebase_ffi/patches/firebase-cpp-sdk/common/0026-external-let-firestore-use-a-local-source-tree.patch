@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Joel Winarske <joel.winarske@linux.com>
+Date: Sat, 2 Jan 2027 07:19:46 -0800
+Subject: [PATCH] external: let firestore use a local source tree
+
+firestore's rule downloads firebase-ios-sdk unconditionally, and the main
+build then sets FIRESTORE_SOURCE_DIR to the download location, so a
+supplied tree is neither used nor a reason to skip the download.
+
+Check firestore like the other dependencies: FIRESTORE_SOURCE_DIR, when it
+exists, turns DOWNLOAD_FIRESTORE off and is kept.  The supplier applies the
+patch files the rule's PATCH_COMMAND lists.  Without FIRESTORE_SOURCE_DIR
+nothing changes.
+
+Upstream: none yet; follows #2023 (leveldb).
+
+---
+ CMakeLists.txt                 | 4 +++-
+ cmake/external/firestore.cmake | 2 +-
+ cmake/external_rules.cmake     | 2 ++
+ 3 files changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index eb0f19b..46246ff 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -333,7 +333,9 @@ else()
+   download_external_sources()
+   message(STATUS "Download complete.")
+ 
+-  set(FIRESTORE_SOURCE_DIR ${FIREBASE_BINARY_DIR}/external/src/firestore)
++  if(NOT EXISTS "${FIRESTORE_SOURCE_DIR}")
++    set(FIRESTORE_SOURCE_DIR ${FIREBASE_BINARY_DIR}/external/src/firestore)
++  endif()
+ endif()
+ 
+ if(DESKTOP)
+diff --git a/cmake/external/firestore.cmake b/cmake/external/firestore.cmake
+index 5522d63..86ed358 100644
+--- a/cmake/external/firestore.cmake
++++ b/cmake/external/firestore.cmake
+@@ -14,7 +14,7 @@
+ 
+ include(ExternalProject)
+ 
+-if(TARGET firestore)
++if(TARGET firestore OR NOT DOWNLOAD_FIRESTORE)
+   return()
+ endif()
+ 
+diff --git a/cmake/external_rules.cmake b/cmake/external_rules.cmake
+index 5ebe9b3..251bb71 100644
+--- a/cmake/external_rules.cmake
++++ b/cmake/external_rules.cmake
+@@ -72,6 +72,7 @@ function(download_external_sources)
+   check_use_local_directory(BORINGSSL)
+   check_use_local_directory(CURL)
+   check_use_local_directory(FLATBUFFERS)
++  check_use_local_directory(FIRESTORE)
+   check_use_local_directory(LEVELDB)
+   check_use_local_directory(ZLIB)
+   check_use_local_directory(FIREBASE_IOS_SDK)
+@@ -104,6 +105,7 @@ function(download_external_sources)
+       -DDOWNLOAD_BORINGSSL=${DOWNLOAD_BORINGSSL}
+       -DDOWNLOAD_CURL=${DOWNLOAD_CURL}
+       -DDOWNLOAD_FLATBUFFERS=${DOWNLOAD_FLATBUFFERS}
++      -DDOWNLOAD_FIRESTORE=${DOWNLOAD_FIRESTORE}
+       -DDOWNLOAD_GOOGLETEST=${FIREBASE_DOWNLOAD_GTEST}
+       -DDOWNLOAD_LEVELDB=${DOWNLOAD_LEVELDB}
+       -DDOWNLOAD_ZLIB=${DOWNLOAD_ZLIB}
+-- 
+2.98.0
+

@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Joel Winarske <joel.winarske@linux.com>
+Date: Sat, 2 Jan 2027 07:20:11 -0800
+Subject: [PATCH] firestore: take its dependencies from FIREBASE_EXTERNAL_SOURCE_DIR
+
+firebase-ios-sdk declares FIREBASE_EXTERNAL_SOURCE_DIR as a cache path for
+the dependencies' sources, but always runs its download superbuild, and
+add_external_subdirectory() looks under the build directory rather than
+there.  So a build with every source on disk still needs the network.
+
+Skip the download when FIREBASE_EXTERNAL_SOURCE_DIR is not its default, and
+default each <NAME>_SOURCE_DIR to it.  Binary directories stay under the
+build directory.  With the default nothing changes.
+
+Upstream: none yet.
+
+---
+ cmake/external/firestore.cmake                |  2 ++
+ .../firestore_external_sources.patch.txt      | 36 +++++++++++++++++++
+ 2 files changed, 38 insertions(+)
+ create mode 100644 cmake/external/firestore_external_sources.patch.txt
+
+diff --git a/cmake/external/firestore.cmake b/cmake/external/firestore.cmake
+index 86ed358..698715b 100644
+--- a/cmake/external/firestore.cmake
++++ b/cmake/external/firestore.cmake
+@@ -38,6 +38,7 @@ function(GetReleasedDep)
+     TEST_COMMAND ""
+     PATCH_COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore.patch.txt
+       COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore_ordered_code.patch.txt
++      COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore_external_sources.patch.txt
+     HTTP_HEADER "${EXTERNAL_PROJECT_HTTP_HEADER}"
+     )
+ endfunction()
+@@ -61,6 +62,7 @@ function(GetTag t)
+     TEST_COMMAND ""
+     PATCH_COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore.patch.txt
+       COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore_ordered_code.patch.txt
++      COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore_external_sources.patch.txt
+     HTTP_HEADER "${EXTERNAL_PROJECT_HTTP_HEADER}"
+     )
+ endfunction()
+diff --git a/cmake/external/firestore_external_sources.patch.txt b/cmake/external/firestore_external_sources.patch.txt
+new file mode 100644
+index 0000000..b033365
+--- /dev/null
++++ b/cmake/external/firestore_external_sources.patch.txt
+@@ -0,0 +1,36 @@
++diff --git a/CMakeLists.txt b/CMakeLists.txt
++--- a/CMakeLists.txt
+++++ b/CMakeLists.txt
++@@ -115,7 +115,13 @@ set(
++   CACHE PATH "Root directory of source code of the external dependencies"
++ )
++ 
++-download_external_sources()
+++# Sources supplied in FIREBASE_EXTERNAL_SOURCE_DIR are used as they are; the
+++# download step only fills the default location.
+++if(FIREBASE_EXTERNAL_SOURCE_DIR STREQUAL "${FIREBASE_BINARY_DIR}/external/src")
+++  download_external_sources()
+++else()
+++  message(STATUS "Using external sources in ${FIREBASE_EXTERNAL_SOURCE_DIR}")
+++endif()
++ 
++ 
++ # Googletest
++diff --git a/cmake/external_rules.cmake b/cmake/external_rules.cmake
++--- a/cmake/external_rules.cmake
+++++ b/cmake/external_rules.cmake
++@@ -67,12 +67,12 @@ endfunction()
++ function(add_external_subdirectory NAME)
++   string(TOUPPER ${NAME} UPPER_NAME)
++   if (NOT EXISTS ${${UPPER_NAME}_SOURCE_DIR})
++-    set(${UPPER_NAME}_SOURCE_DIR "${FIREBASE_BINARY_DIR}/external/src/${NAME}")
+++    set(${UPPER_NAME}_SOURCE_DIR "${FIREBASE_EXTERNAL_SOURCE_DIR}/${NAME}")
++     set(${UPPER_NAME}_SOURCE_DIR "${${UPPER_NAME}_SOURCE_DIR}" PARENT_SCOPE)
++   endif()
++ 
++   if (NOT EXISTS ${${UPPER_NAME}_BINARY_DIR})
++-    set(${UPPER_NAME}_BINARY_DIR "${${UPPER_NAME}_SOURCE_DIR}-build")
+++    set(${UPPER_NAME}_BINARY_DIR "${FIREBASE_BINARY_DIR}/external/src/${NAME}-build")
++     set(${UPPER_NAME}_BINARY_DIR "${${UPPER_NAME}_BINARY_DIR}" PARENT_SCOPE)
++   endif()
++ 
+-- 
+2.98.0
+
