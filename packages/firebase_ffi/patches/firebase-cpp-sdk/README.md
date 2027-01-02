@@ -92,6 +92,16 @@ Without `LEVELDB_SOURCE_DIR` nothing changes.  meta-flutter's
 firebase-cpp-sdk recipe builds offline and needs it.  Sent upstream as
 firebase/firebase-cpp-sdk#2023.
 
+`common/0026` to `common/0028` do the same for Firestore, so it builds with
+no network at configure time.  `0026` lets `FIRESTORE_SOURCE_DIR` name a
+supplied firebase-ios-sdk tree, with no download; the supplier applies the
+`firestore*.patch.txt` files the rule lists.  `0027` and `0028` add two of
+those for firebase-ios-sdk: its download superbuild is skipped when
+`FIREBASE_EXTERNAL_SOURCE_DIR` points at supplied sources, and
+`FIREBASE_PYTHON_USE_VIRTUALENV=OFF` uses the host Python with no virtualenv
+or pip.  Each is off unless asked for.  meta-flutter's recipe uses all three.
+Not upstream yet.
+
 The rest sit in `linux/`. `linux/0001` drops the GCC-only
 `-Wno-maybe-uninitialized` the top-level CMakeLists.txt sets for any non-MSVC,
 non-Apple compiler, which Clang rejects, and `linux/0003` makes the SDK and its

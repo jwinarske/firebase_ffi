@@ -110,6 +110,9 @@ cross:
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0023-Let-desktop-set-the-Database-cache-size.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0024-Restore-a-Database-cache-s-pending-writes-on-desktop.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0025-Take-the-Database-namespace-from-ns-in-the-url.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0026-external-let-firestore-use-a-local-source-tree.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0027-firestore-take-its-dependencies-from-FIREBASE_EXTERNAL.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0028-firestore-allow-the-host-Python-without-a-virtualenv.patch
       defines:
         FIREBASE_CPP_INSTALL: 'ON'
         FIREBASE_USE_BORINGSSL: 'ON'
@@ -162,6 +165,9 @@ cross:
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0023-Let-desktop-set-the-Database-cache-size.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0024-Restore-a-Database-cache-s-pending-writes-on-desktop.patch
         - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0025-Take-the-Database-namespace-from-ns-in-the-url.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0026-external-let-firestore-use-a-local-source-tree.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0027-firestore-take-its-dependencies-from-FIREBASE_EXTERNAL.patch
+        - ../../packages/firebase_ffi/patches/firebase-cpp-sdk/common/0028-firestore-allow-the-host-Python-without-a-virtualenv.patch
       defines:
         FIREBASE_CPP_INSTALL: 'ON'
         FIREBASE_USE_BORINGSSL: 'ON'

@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Joel Winarske <joel.winarske@linux.com>
+Date: Sat, 2 Jan 2027 07:20:11 -0800
+Subject: [PATCH] firestore: allow the host Python without a virtualenv
+
+FirebaseSetupPythonInterpreter() always makes a virtualenv and pip
+installs the requirements into it, which needs the network at configure
+time.  Firestore's protos ask for six, even in a cross build that uses the
+pregenerated sources and runs no Python.
+
+FIREBASE_PYTHON_USE_VIRTUALENV=OFF uses the host interpreter as is; the
+requirements must already be importable.  On by default, so nothing
+changes.
+
+Upstream: none yet.
+
+---
+ cmake/external/firestore.cmake                |  2 ++
+ .../external/firestore_python_venv.patch.txt  | 24 +++++++++++++++++++
+ 2 files changed, 26 insertions(+)
+ create mode 100644 cmake/external/firestore_python_venv.patch.txt
+
+diff --git a/cmake/external/firestore.cmake b/cmake/external/firestore.cmake
+index 698715b..f22eeb8 100644
+--- a/cmake/external/firestore.cmake
++++ b/cmake/external/firestore.cmake
+@@ -39,6 +39,7 @@ function(GetReleasedDep)
+     PATCH_COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore.patch.txt
+       COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore_ordered_code.patch.txt
+       COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore_external_sources.patch.txt
++      COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore_python_venv.patch.txt
+     HTTP_HEADER "${EXTERNAL_PROJECT_HTTP_HEADER}"
+     )
+ endfunction()
+@@ -63,6 +64,7 @@ function(GetTag t)
+     PATCH_COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore.patch.txt
+       COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore_ordered_code.patch.txt
+       COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore_external_sources.patch.txt
++      COMMAND patch -Np1 -i ${CMAKE_CURRENT_LIST_DIR}/firestore_python_venv.patch.txt
+     HTTP_HEADER "${EXTERNAL_PROJECT_HTTP_HEADER}"
+     )
+ endfunction()
+diff --git a/cmake/external/firestore_python_venv.patch.txt b/cmake/external/firestore_python_venv.patch.txt
+new file mode 100644
+index 0000000..0b45da5
+--- /dev/null
++++ b/cmake/external/firestore_python_venv.patch.txt
+@@ -0,0 +1,24 @@
++diff --git a/cmake/python_setup.cmake b/cmake/python_setup.cmake
++--- a/cmake/python_setup.cmake
+++++ b/cmake/python_setup.cmake
++@@ -93,6 +93,20 @@ function(FirebaseSetupPythonInterpreter)
++     "The Python interpreter on the host system to use"
++   )
++ 
+++  # With FIREBASE_PYTHON_USE_VIRTUALENV off, the host interpreter is used as
+++  # is: no virtualenv and no pip, so the requirements must already be
+++  # importable. For builds that have no network at configure time.
+++  option(
+++    FIREBASE_PYTHON_USE_VIRTUALENV
+++    "Create a Python virtualenv and pip install the requirements into it"
+++    ON
+++  )
+++  if(NOT FIREBASE_PYTHON_USE_VIRTUALENV)
+++    message(STATUS "${LOG_PREFIX}: Using Python interpreter: ${FIREBASE_PYTHON_HOST_EXECUTABLE}")
+++    set("${ARG_OUTVAR}" "${FIREBASE_PYTHON_HOST_EXECUTABLE}" PARENT_SCOPE)
+++    return()
+++  endif()
+++
++   # Check if the virtualenv is already up-to-date by examining the contents of
++   # its stamp files. The stamp files store the path of the host Python
++   # interpreter and the dependencies that were installed by pip. If both of
+-- 
+2.98.0
+
